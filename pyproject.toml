@@ -1,0 +1,23 @@
+[project]
+name = "boxing-explain"
+version = "0.1.0"
+description = "把 YouTube 拳击比赛视频变成逐回合的教学解读视频"
+requires-python = ">=3.10"
+dependencies = [
+    "anthropic>=1.13",
+    "yt-dlp",
+    "edge-tts>=7",
+    "pydantic>=2",
+    "pillow>=10.1",
+    "numpy",
+]
+
+[project.scripts]
+boxing-explain = "boxing_explain.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["boxing_explain"]
