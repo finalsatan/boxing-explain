@@ -1,0 +1,56 @@
+{
+  "match": {
+    "title": "Canelo Alvarez vs. Dmitry Bivol",
+    "date": "2022-05-07",
+    "venue": "T-Mobile Arena, Las Vegas, Nevada",
+    "weight_class": "轻重量级 (175 lbs)",
+    "titles": "WBA (Super) 轻重量级世界拳王金腰带",
+    "scheduled_rounds": 12,
+    "pre_fight_odds": "阿瓦雷兹大幅被看好（-450 ~ -475），比沃尔为冷门（+350）"
+  },
+  "fighters": [
+    {
+      "name": "阿瓦雷兹 (Canelo Alvarez)",
+      "stance": "正架 (Orthodox)",
+      "age": 31,
+      "height_cm": 173,
+      "reach_cm": 179,
+      "weigh_in_lbs": 174.4,
+      "pre_fight_record": "57-1-2 (39 KO)",
+      "role": "168 磅超中量级四冠王，跨级挑战轻重量级",
+      "style_summary": "墨西哥压迫反击流，严密高抱架、擅长上下变线打身体、重拳砸手臂与近身勾拳，习惯开局慢热观察、中后程发力终结，职业生涯此前从未被击倒",
+      "reference_bouts": [
+        "2019 年 11 回合 KO 科瓦列夫（同样面对 175 磅高大俄罗斯长臂拳手，前段在计分上胶着，后程重拳逆转）",
+        "2019 年 12 回合点数胜丹尼尔·雅各布斯（本场现场解说嘉宾之一）"
+      ]
+    },
+    {
+      "name": "比沃尔 (Dmitry Bivol)",
+      "stance": "正架 (Orthodox)",
+      "age": 31,
+      "height_cm": 183,
+      "reach_cm": 183,
+      "weigh_in_lbs": 174.6,
+      "pre_fight_record": "19-0 (11 KO)",
+      "role": "WBA 轻重量级不败卫冕拳王（第 8 次卫冕）",
+      "style_summary": "标准苏联/东欧业余体系出身，钟摆步进退极快、高频直线刺拳锁距、高抱架严密、不恋战不背靠围绳，纪律性与情绪控制极强",
+      "reference_bouts": [
+        "上一战出拳中有 76% 为刺拳，主打高频组合与精准控距"
+      ]
+    }
+  ],
+  "tactical_storylines": [
+    "体格与臂展差：比沃尔身高足足高出 10 厘米（183cm vs 173cm），臂展占优，如何用刺拳与钟摆步把阿瓦雷兹关在门外",
+    "慢热 vs 抢开局：阿瓦雷兹习惯前几回合试探观察，但比沃尔擅长成串出拳靠出拳量滚雪球",
+    "科瓦列夫一战的镜鉴：比沃尔团队专门复盘过科瓦列夫打阿瓦雷兹，力求保留高频刺拳控距的同时让后手直拳更难预测"
+  ],
+  "chat_hooks": [
+    "2022 年拉斯维加斯这场赛前赔率几乎一边倒看好阿瓦雷兹，大伙儿都以为他又来 175 磅顺手打卡拿条腰带，没想到踢到块俄罗斯铁板。",
+    "两人同岁都是 31 岁，但身高差了整整十厘米，粉短裤阿瓦雷兹是从超中量级跨级上来硬刚大个子。",
+    "现场解说席上坐着的雅各布斯可是亲手跟阿瓦雷兹打满过十二回合的，一开场就给阿瓦雷兹敲警钟说今晚可不能再慢热了。"
+  ],
+  "sources": [
+    "https://en.wikipedia.org/wiki/Canelo_%C3%81lvarez_vs._Dmitry_Bivol",
+    "DAZN 现场转播字幕与称重播报 (work/squ76dgiY2w/subs.en.vtt)"
+  ]
+}

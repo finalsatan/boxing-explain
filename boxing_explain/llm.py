@@ -3,9 +3,8 @@
 import base64
 import io
 import os
-from typing import TypeVar
+from typing import Any, TypeVar
 
-import anthropic
 from PIL import Image
 from pydantic import BaseModel
 
@@ -13,12 +12,14 @@ MODEL = os.environ.get("BOXING_EXPLAIN_MODEL", "claude-opus-5-5")
 
 T = TypeVar("T", bound=BaseModel)
 
-_client: anthropic.Anthropic | None = None
+_client: Any = None
 
 
-def client() -> anthropic.Anthropic:
+def client():
     global _client
     if _client is None:
+        import anthropic
+
         _client = anthropic.Anthropic(max_retries=4)
     return _client
 

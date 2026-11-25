@@ -11,10 +11,12 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 CJK_FONT_CANDIDATES = [
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
+    "/System/Library/Fonts/STHeiti Medium.ttc",
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-    "/System/Library/Fonts/PingFang.ttc",
 ]
 
 
@@ -22,11 +24,12 @@ def cjk_font() -> str:
     for p in CJK_FONT_CANDIDATES:
         if Path(p).exists():
             return p
-    out = subprocess.run(["fc-list", ":lang=zh", "file"], capture_output=True, text=True).stdout
-    for line in out.splitlines():
-        path = line.split(":")[0].strip()
-        if path:
-            return path
+    if shutil.which("fc-list"):
+        out = subprocess.run(["fc-list", ":lang=zh", "file"], capture_output=True, text=True).stdout
+        for line in out.splitlines():
+            path = line.split(":")[0].strip()
+            if path:
+                return path
     raise RuntimeError("找不到中文字体，请安装 fonts-wqy-zenhei 或 fonts-noto-cjk")
 
 

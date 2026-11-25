@@ -1,0 +1,19 @@
+{
+  "fighters": [
+    {
+      "name": "阿瓦雷兹 (Canelo Alvarez)",
+      "appearance": "红发白肤，粉红色白腰带短裤（金色花纹），白色拳套（粉红标志），左肩背有斜行文字纹身"
+    },
+    {
+      "name": "比沃尔 (Dmitry Bivol)",
+      "appearance": "黑短发，黑色紫红腰带短裤（后腰印 BETONLINE），酒红色拳套（白腕带）"
+    }
+  ],
+  "rounds": [
+    {
+      "number": 1,
+      "start": 341.0,
+      "end": 522.0
+    }
+  ]
+}

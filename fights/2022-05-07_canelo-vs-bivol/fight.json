@@ -1,0 +1,18 @@
+{
+  "slug": "2022-05-07_canelo-vs-bivol",
+  "title": "阿瓦雷兹 (Canelo Alvarez) vs 比沃尔 (Dmitry Bivol)",
+  "date": "2022-05-07",
+  "weight_class": "轻重量级 (175 lbs)",
+  "youtube_id": "squ76dgiY2w",
+  "youtube_url": "https://www.youtube.com/watch?v=squ76dgiY2w",
+  "uploader": "DAZN Boxing",
+  "tts_voice": "qwen3:uncle_fu",
+  "rounds": {
+    "round_01": {
+      "status": "completed",
+      "source_clip_offset": 330.0,
+      "range_seconds": [341.0, 522.0],
+      "output": "output/2022-05-07_canelo-vs-bivol/round_01.mp4"
+    }
+  }
+}

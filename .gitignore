@@ -3,8 +3,11 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.pytest_cache/
 
-# 运行产物（下载的视频、中间结果、成片）
+# 重缓存与最终视频成片（fights/ 中的轻量文本/JSON 资产保留在 Git 中跟踪）
+cache/
+output/
 work/
 
 # 系统文件

@@ -5,8 +5,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-import yt_dlp
-
 
 @dataclass
 class Cue:
@@ -15,16 +13,28 @@ class Cue:
     text: str
 
 
-def download(url: str, workdir: Path, cookies: str | None = None) -> dict:
+def download(
+    url: str,
+    workdir: Path,
+    cookies: str | None = None,
+    cookies_from_browser: str | None = None,
+    max_height: int = 1080,
+) -> dict:
     """下载到 workdir，返回 info 字典。已下载过则直接读缓存。"""
+    import yt_dlp
+
     workdir.mkdir(parents=True, exist_ok=True)
     info_path = workdir / "info.json"
     video_path = workdir / "video.mp4"
     if info_path.exists() and video_path.exists():
-        return json.loads(info_path.read_text())
+        return json.loads(info_path.read_text(encoding="utf-8"))
 
     opts = {
-        "format": "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[height<=720]/b",
+        "format": (
+            f"bv*[height<={max_height}][vcodec^=avc]+ba[ext=m4a]/"
+            f"bv*[height<={max_height}][ext=mp4]+ba[ext=m4a]/"
+            f"bv*[height<={max_height}]+ba/b[height<={max_height}]/b"
+        ),
         "merge_output_format": "mp4",
         "outtmpl": {"default": str(workdir / "video.%(ext)s"), "subtitle": str(workdir / "subs")},
         "writesubtitles": True,
@@ -37,11 +47,13 @@ def download(url: str, workdir: Path, cookies: str | None = None) -> dict:
     }
     if cookies:
         opts["cookiefile"] = cookies
+    if cookies_from_browser:
+        opts["cookiesfrombrowser"] = (cookies_from_browser,)
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
 
     keep = {k: info.get(k) for k in ("id", "title", "description", "duration", "uploader", "chapters", "webpage_url")}
-    info_path.write_text(json.dumps(keep, ensure_ascii=False, indent=2))
+    info_path.write_text(json.dumps(keep, ensure_ascii=False, indent=2), encoding="utf-8")
     return keep
 
 

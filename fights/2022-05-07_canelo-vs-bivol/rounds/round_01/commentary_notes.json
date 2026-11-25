@@ -1,0 +1,75 @@
+{
+  "round": 1,
+  "commentators": [
+    "Todd Grisham（主持人）",
+    "Sergio Mora（前世界拳王）",
+    "Daniel Jacobs（前世界拳王，曾与阿瓦雷兹打满 12 回合）",
+    "Chris Mannix（资深拳击记者，赛前专访比沃尔团队）"
+  ],
+  "notes": [
+    {
+      "t": 353.7,
+      "type": "expert_take",
+      "speaker": "Sergio Mora",
+      "raw_gist": "Key in round 1 is getting past Bivol's 'shotgun jab' and breaking the distance Bivol keeps so well.",
+      "chinese_chat_angle": "前拳王莫拉一针见血，说阿瓦雷兹第一回合头号难题就是怎么穿过比沃尔那杆像霰弹枪一样的前手刺拳。",
+      "verified_on_video": true
+    },
+    {
+      "t": 363.4,
+      "type": "expert_take",
+      "speaker": "Daniel Jacobs",
+      "raw_gist": "Canelo can't afford his usual slow start because Bivol throws punches in bunches and wins rounds on volume.",
+      "chinese_chat_angle": "解说席上亲自和阿瓦雷兹打满过十二回合的雅各布斯也提醒，比沃尔是成串出拳靠出拳量堆点数的，阿瓦雷兹今晚可不能像平时那样慢悠悠热身。",
+      "verified_on_video": true
+    },
+    {
+      "t": 384.7,
+      "type": "stats",
+      "speaker": "Chris Mannix",
+      "raw_gist": "76% of Bivol's punches in his previous fight were jabs; Bivol's camp told him they want the right hand unpredictable unlike Kovalev.",
+      "chinese_chat_angle": "记者爆料了一个挺夸张的数据：比沃尔上一场七成六的出拳全是刺拳！而且他们团队专门研究过科瓦列夫那场，这场要让后手直拳更难猜。",
+      "verified_on_video": true
+    },
+    {
+      "t": 410.9,
+      "type": "expert_take",
+      "speaker": "Sergio Mora / Chris Mannix",
+      "raw_gist": "Canelo uses the same tight high guard he used against Kovalev; Bivol's jab is still effective even just touching the gloves.",
+      "chinese_chat_angle": "阿瓦雷兹摆出了当年打科瓦列夫同款铁桶高抱架，哪怕比沃尔的刺拳大半点在拳套上，只要不停在你眼前晃，也能死死按住你的起手节奏。",
+      "verified_on_video": true
+    },
+    {
+      "t": 439.0,
+      "type": "punch_call",
+      "speaker": "Commentary",
+      "raw_gist": "Left hand off the top of the head from Alvarez, then right hand stabbing downstairs to the body.",
+      "chinese_chat_angle": "先甩高左勾扫头顶、再变线一记右直拳扎腹部，与 6 fps 画面 436.3s / 437.83s 完全吻合。",
+      "verified_on_video": true
+    },
+    {
+      "t": 483.8,
+      "type": "camp_intel",
+      "speaker": "Chris Mannix",
+      "raw_gist": "Bivol's team watched back Kovalev fight: Kovalev didn't hurt Canelo, yet scorecards were close purely because of jab volume.",
+      "chinese_chat_angle": "比沃尔团队赛前复盘科瓦列夫那场看得太明白了——科瓦列夫根本没打疼阿瓦雷兹，但被终结前单靠刺拳量就把点数咬得死紧。",
+      "verified_on_video": true
+    },
+    {
+      "t": 504.3,
+      "type": "expert_take",
+      "speaker": "Sergio Mora",
+      "raw_gist": "Bivol has better fundamentals and smart feet than Kovalev, always aware of positioning, though he must earn Canelo's respect.",
+      "chinese_chat_angle": "而且比沃尔的下盘和基本功比当年的科瓦列夫扎实多了，脚下跟装了定位器一样聪明。",
+      "verified_on_video": true
+    },
+    {
+      "t": 616.5,
+      "type": "foreshadowing",
+      "speaker": "Commentary (early Round 2)",
+      "raw_gist": "Right at the end of Round 1 and start of Round 2, Canelo tried sneaking the uppercut on the inside.",
+      "chinese_chat_angle": "回合最后逼到红角围绳时，阿瓦雷兹已经开始在内围悄悄藏上勾拳试水了。",
+      "verified_on_video": true
+    }
+  ]
+}

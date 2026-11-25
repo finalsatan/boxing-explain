@@ -78,8 +78,21 @@ class MomentDetail(BaseModel):
     )
 
 
+class ZoomSpec(BaseModel):
+    """局部放大特写指令（归一化中心坐标与放大倍数）。"""
+    scale: float = Field(default=1.0, ge=1.0, le=2.5, description="放大倍数，例如 1.5 表示 1.5 倍特写")
+    cx: float = Field(default=0.5, ge=0.0, le=1.0, description="聚焦中心横坐标（0-1）")
+    cy: float = Field(default=0.5, ge=0.0, le=1.0, description="聚焦中心纵坐标（0-1）")
+
+
+class CommentaryLine(BaseModel):
+    """完整回合原速播放期间的伴随式解说词。"""
+    start: float = Field(description="该句解说开始切入的原视频秒数")
+    text: str = Field(description="中文口语伴随解说词（轻松看球聊天风格，1-2 句）")
+
+
 class Moment(BaseModel):
-    """最终剪辑使用的片段（候选 + 精看结果合并）。"""
+    """最终剪辑使用的教学精讲片段（候选 + 精看结果合并）。"""
     category: Category
     title: str
     start: float
@@ -91,6 +104,7 @@ class Moment(BaseModel):
     teaching_point: str
     confidence: Literal["high", "medium", "low"]
     enabled: bool = True
+    zoom: Optional[ZoomSpec] = None
 
 
 class RoundAnalysis(BaseModel):
@@ -103,6 +117,10 @@ class RoundAnalysis(BaseModel):
     outro_narration: str
     lessons: list[str]
     moments: list[Moment]
+    commentary: list[CommentaryLine] = Field(
+        default_factory=list,
+        description="完整回合伴随式解说词列表；非空时默认以“完整回合陪看 + 教学精讲插播”模式渲染",
+    )
 
 
 class RoundWrapUp(BaseModel):
