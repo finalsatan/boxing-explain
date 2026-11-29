@@ -1,0 +1,44 @@
+{
+  "round": 11,
+  "commentators": [
+    "Todd Grisham (主持)",
+    "Daniel Jacobs (前世界拳王，曾与阿瓦雷兹打满12回合)",
+    "Sergio Mora (前世界拳王)",
+    "Chris Mannix (记者)",
+    "Jessica McCaskill (特邀女拳王评论员)"
+  ],
+  "notes": [
+    {
+      "t": 2652.4,
+      "type": "expert_take",
+      "speaker": "Jessica McCaskill",
+      "raw_gist": "Major fatigue from Canelo; arms resting up on the ropes between rounds is a classic sign of exhaustion, while Bivol looks unbothered and even steps closer into Canelo's range.",
+      "chinese_chat_angle": "女拳王麦卡斯基尔一针见血指出，阿瓦雷兹回合间把胳膊搭在围绳上是明显的体能见底信号，而比沃尔甚至敢主动走进阿瓦的射程里打，说明阿瓦的重拳威胁已经大幅下降。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2689.5,
+      "type": "stats",
+      "speaker": "Chris Mannix",
+      "raw_gist": "Chris Mannix scorecard 97-93 Bivol; Canelo will need knockdowns or a knockout to win this fight.",
+      "chinese_chat_angle": "右下角弹出专家记分卡，九十七比九十三比沃尔领先四分，解说直言阿瓦雷兹现在只剩击倒一条路能翻盘了。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2722.8,
+      "type": "expert_take",
+      "speaker": "Sergio Mora / Daniel Jacobs",
+      "raw_gist": "Only Floyd Mayweather Jr. has ever beaten Canelo by making Canelo fight on his terms, and Bivol is doing the exact same thing with finesse, technique, and discipline.",
+      "chinese_chat_angle": "解说席感叹，历史上只有梅威瑟曾把阿瓦雷兹彻底拖进自己的节奏里击败，今晚比沃尔靠技术、步法和纪律性复刻了这一壮举。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2783.6,
+      "type": "expert_take",
+      "speaker": "Sergio Mora",
+      "raw_gist": "Never seen Canelo with this kind of frustrated body language; lifting Bivol off the ground shows total frustration while Bivol never gets out of character.",
+      "chinese_chat_angle": "解说员连呼从未见过阿瓦雷兹露出如此挫败的肢体语言，急躁得甚至把比沃尔整个人扛离地面，而比沃尔全程情绪零波动。",
+      "verified_on_video": true
+    }
+  ]
+}

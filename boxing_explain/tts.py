@@ -71,6 +71,40 @@ def find_local_qwen_tts_model() -> str | None:
     return None
 
 
+def find_local_qwen_base_tts_model() -> str | None:
+    """自动查找本机 HuggingFace 缓存中完整下载的 Qwen3-TTS Base 模型（用于音色克隆）。"""
+    env_path = os.environ.get("BOXING_EXPLAIN_QWEN_BASE_TTS_MODEL")
+    if env_path and Path(env_path).exists():
+        return env_path
+
+    hub = Path.home() / ".cache" / "huggingface" / "hub"
+    patterns = [
+        "models--mlx-community--Qwen3-TTS-12Hz-1.7B-Base-bf16/snapshots/*",
+        "models--mlx-community--Qwen3-TTS-12Hz-1.7B-Base-8bit/snapshots/*",
+        "models--mlx-community--Qwen3-TTS-12Hz-1.7B-Base-6bit/snapshots/*",
+        "models--mlx-community--Qwen3-TTS-12Hz-1.7B-Base-4bit/snapshots/*",
+        "models--mlx-community--Qwen3-TTS-12Hz-0.6B-Base-*/snapshots/*",
+    ]
+    for pat in patterns:
+        for snap in sorted(glob.glob(str(hub / pat))):
+            p = Path(snap)
+            if (p / "config.json").exists() and any(p.glob("*.safetensors")):
+                return str(p)
+    return None
+
+
+def _ref_audio_fingerprint_part(ref_audio: Path | str | None, ref_text: str | None) -> str:
+    if ref_audio is None:
+        return ""
+    p = Path(ref_audio)
+    if p.exists():
+        st = p.stat()
+        audio_id = f"{p.resolve()}:{st.st_size}:{st.st_mtime_ns}"
+    else:
+        audio_id = str(ref_audio)
+    return f"|ref={audio_id}|ref_text={ref_text or ''}"
+
+
 def _fingerprint(backend: str, text: str, voice: str, extra: str) -> str:
     return hashlib.sha256(f"{backend}|{voice}|{extra}|{text}".encode("utf-8")).hexdigest()[:16]
 
@@ -234,6 +268,9 @@ def _load_qwen_model(model_path: str):
         return _QWEN_MODEL
     from mlx_audio.tts.utils import load_model
 
+    # 切换 CustomVoice / Base 模型时先释放旧引用，再按新路径加载并缓存
+    _QWEN_MODEL = None
+    _QWEN_MODEL_PATH = None
     _QWEN_MODEL = load_model(model_path)
     _QWEN_MODEL_PATH = model_path
     return _QWEN_MODEL
@@ -261,6 +298,41 @@ def _split_synth_chunks(text: str, max_chars: int = 48) -> list[str]:
     return chunks
 
 
+def _trim_qwen_wav(audio: np.ndarray, sr: int) -> np.ndarray:
+    """温和裁剪首尾静音，尾部保留 280ms 保护区杜绝吞尾字。"""
+    nz = np.flatnonzero(np.abs(audio) > 0.005)
+    if len(nz) > 0:
+        head_pad = int(0.06 * sr)
+        tail_pad = int(0.28 * sr)
+        return audio[max(0, int(nz[0]) - head_pad) : min(len(audio), int(nz[-1]) + tail_pad)]
+    return audio
+
+
+def _apply_atempo(wav: np.ndarray, sr: int, tempo: float) -> np.ndarray:
+    """对音频做 atempo 变速，调用前强制保留 >= 250ms 尾部静音防止 WSOLA 吃尾字。"""
+    if abs(tempo - 1.0) <= 0.02:
+        return wav
+    # 尾部追加 280ms 零静音（叠加已有余音确保 >= 250ms）再过 atempo，防止 WSOLA 窗口吃掉最后一个音节
+    padded = np.concatenate([wav, np.zeros(int(0.28 * sr), dtype=np.float32)])
+    pcm16 = (np.clip(padded, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-v", "error",
+            "-f", "s16le", "-ar", str(sr), "-ac", "1", "-i", "pipe:0",
+            "-af", f"atempo={tempo:.3f}",
+            "-f", "s16le", "-ar", str(sr), "-ac", "1", "pipe:1",
+        ],
+        input=pcm16,
+        capture_output=True,
+        check=True,
+    )
+    out = np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+    nz = np.flatnonzero(np.abs(out) > 0.004)
+    if len(nz) > 0:
+        out = out[: min(len(out), int(nz[-1]) + int(0.18 * sr))]
+    return out
+
+
 def _synth_qwen_one_chunk(
     model,
     chunk_text: str,
@@ -270,6 +342,8 @@ def _synth_qwen_one_chunk(
     top_p: float,
     seed: int,
     max_retries: int = 5,
+    ref_audio: Path | str | None = None,
+    ref_text: str | None = None,
 ) -> tuple[np.ndarray, int]:
     import mlx.core as mx
 
@@ -281,26 +355,36 @@ def _synth_qwen_one_chunk(
     for attempt in range(max_retries):
         mx.random.seed(seed + attempt * 17)
         temp = min(0.70, temperature + attempt * 0.06)
-        parts = list(
-            model.generate_custom_voice(
-                text=chunk_text,
-                speaker=speaker,
-                language="Chinese",
-                instruct=instruct,
-                temperature=temp,
-                top_p=top_p,
+        if ref_audio is not None:
+            parts = list(
+                model.generate(
+                    text=chunk_text,
+                    lang_code="chinese",
+                    ref_audio=str(ref_audio),
+                    ref_text=ref_text,
+                    temperature=temp,
+                    top_p=top_p,
+                    verbose=False,
+                )
             )
-        )
+        else:
+            parts = list(
+                model.generate_custom_voice(
+                    text=chunk_text,
+                    speaker=speaker,
+                    language="Chinese",
+                    instruct=instruct,
+                    temperature=temp,
+                    top_p=top_p,
+                )
+            )
         if not parts:
             continue
         sr = int(parts[0].sample_rate)
-        audio = np.concatenate([np.asarray(c.audio, dtype=np.float32).reshape(-1) for c in parts])
-        # 温和裁剪首尾静音，尾部保留 280ms 保护区杜绝吞尾字
-        nz = np.flatnonzero(np.abs(audio) > 0.005)
-        if len(nz) > 0:
-            head_pad = int(0.06 * sr)
-            tail_pad = int(0.28 * sr)
-            audio = audio[max(0, int(nz[0]) - head_pad) : min(len(audio), int(nz[-1]) + tail_pad)]
+        audio = _trim_qwen_wav(
+            np.concatenate([np.asarray(c.audio, dtype=np.float32).reshape(-1) for c in parts]),
+            sr,
+        )
         raw_dur = max(0.2, len(audio) / sr)
         actual_cps = chars / raw_dur
         err = abs(actual_cps - 3.7)
@@ -326,6 +410,8 @@ def _qwen3_tts_synth(
     seed: int = 42,
     target_cps: float = DEFAULT_QWEN_TARGET_CPS,
     max_retries: int = 5,
+    ref_audio: Path | str | None = None,
+    ref_text: str | None = None,
 ) -> list[tuple[float, float, str]]:
     """按短句分段合成并拼接，同时返回精确的句块级时间边界供字幕对齐。"""
     model = _load_qwen_model(model_path)
@@ -338,33 +424,23 @@ def _qwen3_tts_synth(
 
     for sub in sub_texts:
         wav, sr = _synth_qwen_one_chunk(
-            model, sub, speaker, instruct, temperature, top_p, seed, max_retries=max_retries,
+            model,
+            sub,
+            speaker,
+            instruct,
+            temperature,
+            top_p,
+            seed,
+            max_retries=max_retries,
+            ref_audio=ref_audio,
+            ref_text=ref_text,
         )
         # 每块独立做轻微均速校正，保证块与块之间语速完全一致
         sub_chars = _spoken_char_count(sub)
         raw_dur = max(0.25, len(wav) / sr)
         actual_cps = sub_chars / raw_dur
         tempo = max(0.92, min(1.34, target_cps / actual_cps)) if target_cps > 0 else 1.0
-        if abs(tempo - 1.0) > 0.02:
-            # 尾部追加 180ms 零静音再过 atempo，防止 WSOLA 窗口吃掉最后一个音节
-            padded = np.concatenate([wav, np.zeros(int(0.18 * sr), dtype=np.float32)])
-            pcm16 = (np.clip(padded, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
-            proc = subprocess.run(
-                [
-                    "ffmpeg", "-v", "error",
-                    "-f", "s16le", "-ar", str(sr), "-ac", "1", "-i", "pipe:0",
-                    "-af", f"atempo={tempo:.3f}",
-                    "-f", "s16le", "-ar", str(sr), "-ac", "1", "pipe:1",
-                ],
-                input=pcm16,
-                capture_output=True,
-                check=True,
-            )
-            wav = np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
-            # 只轻度去掉多余的尾部零填充，保留 160ms 自然尾音
-            nz = np.flatnonzero(np.abs(wav) > 0.004)
-            if len(nz) > 0:
-                wav = wav[: min(len(wav), int(nz[-1]) + int(0.16 * sr))]
+        wav = _apply_atempo(wav, sr, tempo)
         # 统一每块 RMS，消除段内音量跳动
         rms = float(np.sqrt(np.mean(wav ** 2) + 1e-10))
         if rms > 1e-4:
@@ -408,6 +484,122 @@ def _qwen3_tts_synth(
     return boundaries
 
 
+def _split_audio_by_silences(
+    wav: np.ndarray,
+    sr: int,
+    expected_segments: int,
+    min_silence_s: float = 0.35,
+    thresh_ratio: float = 0.06,
+) -> list[tuple[int, int]] | None:
+    """按静音间隔将连续波形切分为指定段数；段数匹配时返回起止采样点列表，不匹配返回 None。"""
+    if expected_segments <= 0 or sr <= 0:
+        return None
+    flat = np.asarray(wav, dtype=np.float32).reshape(-1)
+    if len(flat) == 0:
+        return None
+
+    hop = max(1, int(0.01 * sr))
+    n_frames = len(flat) // hop
+    if n_frames == 0:
+        peak = float(np.max(np.abs(flat)))
+        return [(0, len(flat))] if (expected_segments == 1 and peak > 1e-6) else None
+
+    frames = flat[: n_frames * hop].reshape(n_frames, hop)
+    frame_rms = np.sqrt(np.mean(frames ** 2, axis=1))
+    max_rms = float(np.max(frame_rms))
+    if max_rms <= 1e-6:
+        return None
+
+    is_sil = frame_rms < (max_rms * thresh_ratio)
+    sil_runs: list[tuple[int, int]] = []
+    in_run = False
+    run_start = 0
+    for i, val in enumerate(is_sil):
+        if val and not in_run:
+            in_run = True
+            run_start = i
+        elif not val and in_run:
+            in_run = False
+            sil_runs.append((run_start, i))
+    if in_run:
+        sil_runs.append((run_start, n_frames))
+
+    start_sample = sil_runs[0][1] * hop if (sil_runs and sil_runs[0][0] == 0) else 0
+    end_sample = sil_runs[-1][0] * hop if (sil_runs and sil_runs[-1][1] == n_frames) else len(flat)
+    if end_sample <= start_sample:
+        return None
+
+    if expected_segments == 1:
+        return [(start_sample, end_sample)]
+
+    min_sil_frames = max(1, int(round(min_silence_s / (hop / sr))))
+    internal = [
+        (s, e)
+        for s, e in sil_runs
+        if s > 0 and e < n_frames and (e - s) >= min_sil_frames
+    ]
+    if len(internal) != expected_segments - 1:
+        return None
+
+    bounds: list[int] = [start_sample]
+    for s, e in internal:
+        bounds.append(s * hop)
+        bounds.append(e * hop)
+    bounds.append(end_sample)
+
+    segments = [(bounds[2 * i], bounds[2 * i + 1]) for i in range(expected_segments)]
+    if any(e <= s for s, e in segments):
+        return None
+    return segments
+
+
+def _resolve_qwen_voice_and_extra(
+    voice: str | None,
+    instruct: str,
+    ref_audio: Path | str | None,
+    ref_text: str | None,
+) -> tuple[str, str]:
+    if ref_audio is not None:
+        actual_voice = voice if (voice and not voice.startswith("zh-")) else "clone"
+    else:
+        actual_voice = voice if (voice and not voice.startswith("zh-")) else DEFAULT_QWEN_SPEAKER
+    extra = f"{instruct}{_ref_audio_fingerprint_part(ref_audio, ref_text)}"
+    return actual_voice, extra
+
+
+def _write_narration_meta(
+    out_mp3: Path,
+    *,
+    backend: str,
+    fp: str,
+    voice: str,
+    rate: str | None,
+    instruct: str | None,
+    text: str,
+    dur: float,
+    subs: list[SubtitleSpan],
+) -> NarrationClip:
+    meta_path = out_mp3.with_suffix(".subs.json")
+    meta_path.write_text(
+        json.dumps(
+            {
+                "backend": backend,
+                "fingerprint": fp,
+                "voice": voice,
+                "rate": rate if backend == "edge" else None,
+                "instruct": instruct if backend == "qwen3" else None,
+                "text": text,
+                "duration": round(dur, 3),
+                "subtitles": [asdict(s) for s in subs],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return NarrationClip(audio_path=out_mp3, duration=dur, subtitles=subs)
+
+
 def synthesize(
     text: str,
     out_mp3: Path,
@@ -416,6 +608,8 @@ def synthesize(
     *,
     backend: str | None = None,
     instruct: str = DEFAULT_QWEN_INSTRUCT,
+    ref_audio: Path | str | None = None,
+    ref_text: str | None = None,
     force: bool = False,
 ) -> NarrationClip:
     """合成一段中文解说并缓存音频与时间戳。"""
@@ -424,7 +618,7 @@ def synthesize(
 
     # 解析实际后端：如未显式指定，优先看缓存是否已存在或本地 Qwen3-TTS 是否可用
     if req_backend == "auto":
-        if not force and out_mp3.exists() and meta_path.exists():
+        if not force and ref_audio is None and out_mp3.exists() and meta_path.exists():
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             cached_backend = meta.get("backend", "edge")
             if meta.get("text") == text and (voice is None or meta.get("voice") == voice):
@@ -432,11 +626,11 @@ def synthesize(
                 return NarrationClip(audio_path=out_mp3, duration=float(meta["duration"]), subtitles=subs)
             req_backend = cached_backend
         if req_backend == "auto":
-            req_backend = "qwen3" if find_local_qwen_tts_model() else "edge"
+            has_qwen = find_local_qwen_base_tts_model() if ref_audio is not None else find_local_qwen_tts_model()
+            req_backend = "qwen3" if has_qwen else "edge"
 
     if req_backend == "qwen3":
-        actual_voice = voice if (voice and not voice.startswith("zh-")) else DEFAULT_QWEN_SPEAKER
-        extra = instruct
+        actual_voice, extra = _resolve_qwen_voice_and_extra(voice, instruct, ref_audio, ref_text)
     else:
         actual_voice = voice or DEFAULT_EDGE_VOICE
         extra = rate
@@ -450,31 +644,305 @@ def synthesize(
 
     boundaries: list[tuple[float, float, str]] = []
     if req_backend == "qwen3":
-        model_path = find_local_qwen_tts_model()
-        if not model_path:
-            raise RuntimeError("未在本机找到 Qwen3-TTS 模型，请设置 BOXING_EXPLAIN_QWEN_TTS_MODEL 或切换到 backend='edge'")
-        boundaries = _qwen3_tts_synth(text, out_mp3, speaker=actual_voice, instruct=instruct, model_path=model_path)
+        if ref_audio is not None:
+            model_path = find_local_qwen_base_tts_model()
+            if not model_path:
+                raise RuntimeError(
+                    "未在本机找到 Qwen3-TTS Base 模型，请设置 BOXING_EXPLAIN_QWEN_BASE_TTS_MODEL"
+                )
+        else:
+            model_path = find_local_qwen_tts_model()
+            if not model_path:
+                raise RuntimeError("未在本机找到 Qwen3-TTS 模型，请设置 BOXING_EXPLAIN_QWEN_TTS_MODEL 或切换到 backend='edge'")
+        boundaries = _qwen3_tts_synth(
+            text,
+            out_mp3,
+            speaker=actual_voice,
+            instruct=instruct,
+            model_path=model_path,
+            ref_audio=ref_audio,
+            ref_text=ref_text,
+        )
     else:
         boundaries = asyncio.run(_edge_tts_synth(text, out_mp3, actual_voice, rate))
 
     dur = probe_duration(out_mp3)
     subs = _align_subtitles(text, dur, boundaries, audio_path=out_mp3)
-
-    meta_path.write_text(
-        json.dumps(
-            {
-                "backend": req_backend,
-                "fingerprint": fp,
-                "voice": actual_voice,
-                "rate": rate if req_backend == "edge" else None,
-                "instruct": instruct if req_backend == "qwen3" else None,
-                "text": text,
-                "duration": round(dur, 3),
-                "subtitles": [asdict(s) for s in subs],
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
+    return _write_narration_meta(
+        out_mp3,
+        backend=req_backend,
+        fp=fp,
+        voice=actual_voice,
+        rate=rate,
+        instruct=instruct,
+        text=text,
+        dur=dur,
+        subs=subs,
     )
-    return NarrationClip(audio_path=out_mp3, duration=dur, subtitles=subs)
+
+
+def _synth_qwen_batch_raw(
+    model,
+    texts: list[str],
+    speaker: str,
+    instruct: str,
+    ref_audio: Path | str | None,
+    ref_text: str | None,
+    temperature: float = 0.45,
+    top_p: float = 0.88,
+    seed: int = 42,
+) -> tuple[list[np.ndarray], int]:
+    """同一批次内合成各段原始波形（音色克隆时一次调用 split_pattern='\\n'）。"""
+    import mlx.core as mx
+
+    if ref_audio is not None:
+        clean_texts = [re.sub(r"\s*\n+\s*", " ", t.strip()) for t in texts]
+        mx.random.seed(seed)
+        parts = list(
+            model.generate(
+                text="\n".join(clean_texts),
+                lang_code="chinese",
+                ref_audio=str(ref_audio),
+                ref_text=ref_text,
+                split_pattern="\n",
+                temperature=temperature,
+                top_p=top_p,
+                verbose=False,
+            )
+        )
+        if parts:
+            sr = int(parts[0].sample_rate)
+            if len(parts) == len(texts):
+                return [_trim_qwen_wav(np.asarray(p.audio, dtype=np.float32).reshape(-1), sr) for p in parts], sr
+            full_raw = np.concatenate([np.asarray(p.audio, dtype=np.float32).reshape(-1) for p in parts])
+            bounds = _split_audio_by_silences(full_raw, sr, len(texts))
+            if bounds is not None:
+                return [_trim_qwen_wav(full_raw[s:e], sr) for s, e in bounds], sr
+
+    # CustomVoice 或 split_pattern 未精准对齐时，使用同一已加载模型逐段合成
+    seg_wavs: list[np.ndarray] = []
+    sr = 24000
+    for text in texts:
+        sub_texts = _split_synth_chunks(text, max_chars=48)
+        sub_wavs: list[np.ndarray] = []
+        for sub in sub_texts:
+            w, sr = _synth_qwen_one_chunk(
+                model, sub, speaker, instruct, temperature, top_p, seed,
+                ref_audio=ref_audio, ref_text=ref_text,
+            )
+            sub_wavs.append(w)
+        if len(sub_wavs) == 1:
+            seg_wavs.append(sub_wavs[0])
+        else:
+            gap = np.zeros(int(0.18 * sr), dtype=np.float32)
+            pieces: list[np.ndarray] = []
+            for idx, w in enumerate(sub_wavs):
+                pieces.append(w)
+                if idx < len(sub_wavs) - 1:
+                    pieces.append(gap)
+            seg_wavs.append(np.concatenate(pieces))
+    return seg_wavs, sr
+
+
+def synthesize_batch(
+    items: list[tuple[str, Path]],
+    *,
+    voice: str | None = None,
+    rate: str = DEFAULT_EDGE_RATE,
+    backend: str | None = None,
+    instruct: str = DEFAULT_QWEN_INSTRUCT,
+    ref_audio: Path | str | None = None,
+    ref_text: str | None = None,
+    force: bool = False,
+    pause_seconds: float = 0.65,
+    max_batch_chars: int = 240,
+) -> list[NarrationClip]:
+    """整回合批量连续合成：同批共享音色、全局语速校正与统一响度标准化后按段切割输出。"""
+    if not items:
+        return []
+
+    req_backend = (backend or os.environ.get("BOXING_EXPLAIN_TTS_BACKEND", "auto")).lower()
+    if req_backend == "auto":
+        has_qwen = find_local_qwen_base_tts_model() if ref_audio is not None else find_local_qwen_tts_model()
+        req_backend = "qwen3" if has_qwen else "edge"
+
+    if req_backend != "qwen3":
+        return [
+            synthesize(
+                text,
+                out_mp3,
+                voice=voice,
+                rate=rate,
+                backend=req_backend,
+                instruct=instruct,
+                ref_audio=ref_audio,
+                ref_text=ref_text,
+                force=force,
+            )
+            for text, out_mp3 in items
+        ]
+
+    actual_voice, extra = _resolve_qwen_voice_and_extra(voice, instruct, ref_audio, ref_text)
+    fps = [_fingerprint(req_backend, text, actual_voice, extra) for text, _ in items]
+
+    # 按 max_batch_chars 分组
+    batches: list[list[int]] = []
+    cur_batch: list[int] = []
+    cur_chars = 0
+    for idx, (text, _) in enumerate(items):
+        t_len = len(text.strip())
+        if cur_batch and cur_chars + t_len > max_batch_chars:
+            batches.append(cur_batch)
+            cur_batch = []
+            cur_chars = 0
+        cur_batch.append(idx)
+        cur_chars += t_len
+    if cur_batch:
+        batches.append(cur_batch)
+
+    results: list[NarrationClip | None] = [None] * len(items)
+    model = None
+
+    for batch_indices in batches:
+        # 保留指纹缓存：整批全部命中则直接返回，任意段缺失或指纹变更则重跑该批次
+        all_cached = True
+        if not force:
+            for idx in batch_indices:
+                _, out_mp3 = items[idx]
+                meta_path = out_mp3.with_suffix(".subs.json")
+                if not (out_mp3.exists() and meta_path.exists()):
+                    all_cached = False
+                    break
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                if meta.get("fingerprint") != fps[idx]:
+                    all_cached = False
+                    break
+        else:
+            all_cached = False
+
+        if all_cached:
+            for idx in batch_indices:
+                _, out_mp3 = items[idx]
+                meta = json.loads(out_mp3.with_suffix(".subs.json").read_text(encoding="utf-8"))
+                subs = [SubtitleSpan(**s) for s in meta["subtitles"]]
+                results[idx] = NarrationClip(audio_path=out_mp3, duration=float(meta["duration"]), subtitles=subs)
+            continue
+
+        if model is None:
+            if ref_audio is not None:
+                model_path = find_local_qwen_base_tts_model()
+                if not model_path:
+                    raise RuntimeError(
+                        "未在本机找到 Qwen3-TTS Base 模型，请设置 BOXING_EXPLAIN_QWEN_BASE_TTS_MODEL"
+                    )
+            else:
+                model_path = find_local_qwen_tts_model()
+                if not model_path:
+                    raise RuntimeError(
+                        "未在本机找到 Qwen3-TTS 模型，请设置 BOXING_EXPLAIN_QWEN_TTS_MODEL 或切换到 backend='edge'"
+                    )
+            model = _load_qwen_model(model_path)
+
+        batch_texts = [items[idx][0] for idx in batch_indices]
+        seg_wavs, sr = _synth_qwen_batch_raw(
+            model, batch_texts, actual_voice, instruct, ref_audio, ref_text,
+        )
+
+        # 全局统一目标语速校正（过 atempo 前保证 >= 250ms 尾部静音保护）
+        total_chars = sum(_spoken_char_count(t) for t in batch_texts)
+        total_dur = sum(max(0.25, len(w) / sr) for w in seg_wavs)
+        global_cps = total_chars / max(0.25, total_dur)
+        global_tempo = max(0.92, min(1.34, DEFAULT_QWEN_TARGET_CPS / global_cps))
+
+        tempo_wavs: list[np.ndarray] = []
+        for wav in seg_wavs:
+            w = _apply_atempo(wav, sr, global_tempo)
+            rms = float(np.sqrt(np.mean(w ** 2) + 1e-10))
+            if rms > 1e-4:
+                w = w * (0.12 / rms)
+            tempo_wavs.append(w)
+
+        # 插入 pause_seconds 静音拼成整轨，记录精确段边界（秒）
+        pause_n = max(0, int(round(pause_seconds * sr)))
+        pause_arr = np.zeros(pause_n, dtype=np.float32)
+        pieces: list[np.ndarray] = []
+        exact_bounds_s: list[tuple[float, float]] = []
+        cursor_n = 0
+        for i, w in enumerate(tempo_wavs):
+            pieces.append(w)
+            exact_bounds_s.append((cursor_n / sr, (cursor_n + len(w)) / sr))
+            cursor_n += len(w)
+            if i < len(tempo_wavs) - 1 and pause_n > 0:
+                pieces.append(pause_arr)
+                cursor_n += pause_n
+
+        full = np.concatenate(pieces)
+        peak = float(np.max(np.abs(full))) if len(full) else 0.0
+        if peak > 0.96:
+            full = full * (0.94 / peak)
+
+        # 整轨统一响度标准化（loudnorm=I=-16:TP=-1.5:LRA=8）
+        out_sr = 44100
+        pcm16 = (np.clip(full, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-v", "error",
+                "-f", "s16le", "-ar", str(sr), "-ac", "1", "-i", "pipe:0",
+                "-af", "loudnorm=I=-16:TP=-1.5:LRA=8",
+                "-f", "s16le", "-ar", str(out_sr), "-ac", "1", "pipe:1",
+            ],
+            input=pcm16,
+            capture_output=True,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"Qwen3-TTS 批量响度标准化失败: {proc.stderr.decode(errors='ignore')[-1000:]}")
+        norm_wav = np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+
+        # 优先按静音间隔精准切割，段数不匹配时回退到精确段边界切割
+        cut_bounds = _split_audio_by_silences(
+            norm_wav,
+            out_sr,
+            len(batch_indices),
+            min_silence_s=max(0.25, pause_seconds * 0.6),
+        )
+        if cut_bounds is None:
+            cut_bounds = [
+                (
+                    max(0, min(len(norm_wav), int(round(s_t * out_sr)))),
+                    max(0, min(len(norm_wav), int(round(e_t * out_sr)))),
+                )
+                for s_t, e_t in exact_bounds_s
+            ]
+
+        tail_sil = np.zeros(int(0.16 * out_sr), dtype=np.float32)
+        for idx, (s_i, e_i) in zip(batch_indices, cut_bounds):
+            text, out_mp3 = items[idx]
+            seg = np.concatenate([norm_wav[s_i:e_i], tail_sil])
+            out_mp3.parent.mkdir(parents=True, exist_ok=True)
+            seg_pcm = (np.clip(seg, -1.0, 1.0) * 32767.0).astype(np.int16).tobytes()
+            enc = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-v", "error",
+                    "-f", "s16le", "-ar", str(out_sr), "-ac", "1", "-i", "pipe:0",
+                    "-ar", str(out_sr), "-b:a", "192k", str(out_mp3),
+                ],
+                input=seg_pcm,
+                capture_output=True,
+            )
+            if enc.returncode != 0:
+                raise RuntimeError(f"Qwen3-TTS 分段转码失败: {enc.stderr.decode(errors='ignore')[-1000:]}")
+            dur = probe_duration(out_mp3)
+            subs = _align_subtitles(text, dur, [], audio_path=out_mp3)
+            results[idx] = _write_narration_meta(
+                out_mp3,
+                backend=req_backend,
+                fp=fps[idx],
+                voice=actual_voice,
+                rate=rate,
+                instruct=instruct,
+                text=text,
+                dur=dur,
+                subs=subs,
+            )
+
+    return [r for r in results if r is not None]

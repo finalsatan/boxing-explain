@@ -1,0 +1,51 @@
+{
+  "round": 8,
+  "commentators": [
+    "Todd Grisham (主持)",
+    "Daniel Jacobs (前世界拳王，曾与阿瓦雷兹打满12回合)",
+    "Sergio Mora (前世界拳王)",
+    "Chris Mannix (记者)"
+  ],
+  "notes": [
+    {
+      "t": 2003.5,
+      "type": "expert_take",
+      "speaker": "Chris Mannix / Sergio Mora",
+      "raw_gist": "Bivol's 1-2 combination has been finding its mark all night, backing Canelo up, moving in circles, staying off the ropes.",
+      "chinese_chat_angle": "解说席直呼这就是教科书级别的赢法，比沃尔靠一二连击把阿瓦雷兹不断顶退，打完就绕圈走位，绝不留在围绳边。",
+      "verified_on_video": false
+    },
+    {
+      "t": 2039.4,
+      "type": "punch_call",
+      "speaker": "Todd Grisham / Sergio Mora",
+      "raw_gist": "Bivol pushes forward bullying Canelo against the ropes with combinations; the tides have switched.",
+      "chinese_chat_angle": "攻守彻底易位了，平时习惯满场压着别人打的阿瓦雷兹，这回合反过来被比沃尔逼在围绳边连续追打。",
+      "verified_on_video": false
+    },
+    {
+      "t": 2058.1,
+      "type": "stats",
+      "speaker": "Todd Grisham (CompuBox)",
+      "raw_gist": "Bivol has landed double-digit punches in every single round; Canelo has not landed double-digit punches in any round.",
+      "chinese_chat_angle": "一个相当扎心的统计，比沃尔打到现在每一回合命中都上了两位数，而阿瓦雷兹至今还没有哪一回合上过十拳。",
+      "verified_on_video": false
+    },
+    {
+      "t": 2087.4,
+      "type": "expert_take",
+      "speaker": "Sergio Mora",
+      "raw_gist": "Canelo missed punches, fell off balance and went back to the ropes trying to bait Bivol into a mistake, but Bivol won't give him that mistake.",
+      "chinese_chat_angle": "阿瓦雷兹打空失衡后顺势靠向围绳，其实是想钓鱼诱敌深入，但比沃尔冷静得可怕，根本不上当。",
+      "verified_on_video": false
+    },
+    {
+      "t": 2134.3,
+      "type": "expert_take",
+      "speaker": "Daniel Jacobs",
+      "raw_gist": "Canelo is fighting only in bursts because he's down, looks frustrated and a little winded; needs to throw more continuously.",
+      "chinese_chat_angle": "前世界拳王雅各布斯点出，阿瓦雷兹现在只剩一阵一阵的爆发，明显有些焦躁和气喘，光靠单发重拳很难扭转局势。",
+      "verified_on_video": false
+    }
+  ]
+}

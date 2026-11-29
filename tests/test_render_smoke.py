@@ -126,3 +126,116 @@ def test_full_round_render_and_audit_smoke(tmp_path: Path, monkeypatch):
     assert proc.returncode == 0, proc.stderr
     assert "分辨率: 1920x1080" in proc.stdout
     assert "疑似吞尾字" not in proc.stdout
+
+
+def test_vertical_round_render_and_audit_smoke(tmp_path: Path, monkeypatch):
+    src_video = tmp_path / "source.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-v", "error",
+            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=14",
+            "-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=0.005:sample_rate=44100:duration=14",
+            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k",
+            str(src_video),
+        ],
+        check=True,
+    )
+
+    def fake_synthesize(text: str, out_mp3: Path, **_kwargs) -> NarrationClip:
+        freq = 440 if "live" in out_mp3.name else 520
+        dur_tone = 1.6 if "live" in out_mp3.name else 3.2
+        _make_tone_mp3(out_mp3, freq=freq, dur=dur_tone)
+        real_dur = duration(out_mp3)
+        subs = [SubtitleSpan(start=0.1, end=round(real_dur - 0.1, 2), text=text[:14])]
+        meta_p = out_mp3.with_suffix(".subs.json")
+        import json
+        meta_p.write_text(
+            json.dumps(
+                {
+                    "backend": "mock",
+                    "text": text,
+                    "duration": round(real_dur, 3),
+                    "subtitles": [{"start": s.start, "end": s.end, "text": s.text} for s in subs],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        return NarrationClip(audio_path=out_mp3, duration=real_dur, subtitles=subs)
+
+    monkeypatch.setattr(render, "synthesize", fake_synthesize)
+
+    analysis = RoundAnalysis(
+        number=7,
+        start=0.0,
+        end=13.0,
+        summary="第七回合竖屏测试总结",
+        edge="比沃尔节奏占优",
+        intro_narration="测试开场解说词内容。",
+        outro_narration="测试片尾总结解说词内容。",
+        lessons=["控制刺拳距离", "击腹后侧步脱离"],
+        commentary=[
+            CommentaryLine(start=0.5, text="第一句竖屏伴随解说词测试内容"),
+            CommentaryLine(start=6.5, text="第二句竖屏伴随解说词测试内容"),
+        ],
+        moments=[
+            Moment(
+                category="body_work",
+                title="变线击腹测试",
+                start=9.5,
+                end=12.0,
+                key_time=11.0,
+                actor="红方",
+                techniques=["刺拳", "击腹直拳"],
+                narration="教学精讲详细解说词测试内容。",
+                teaching_point="先虚招再沉重心击腹",
+                confidence="high",
+                enabled=True,
+                zoom=ZoomSpec(scale=1.4, cx=0.5, cy=0.5),
+            )
+        ],
+    )
+
+    round_dir = tmp_path / "round_07"
+    round_dir.mkdir()
+    (round_dir / "analysis.json").write_text(analysis.model_dump_json(indent=2), encoding="utf-8")
+
+    out_video = render.render_round(
+        video=src_video,
+        analysis=analysis,
+        round_dir=round_dir,
+        match_title="比沃尔 VS 阿瓦雷兹",
+        layout="vertical",
+        vertical_title="比沃尔 VS 阿瓦雷兹",
+        vertical_subtitle="第七回合解析",
+        log=lambda _msg: None,
+    )
+    assert out_video.exists()
+    assert duration(out_video) > 18.0
+
+    # 验证音频时序与能量正常
+    live1_mp4 = round_dir / "parts" / "01a_live.mp4"
+    e = audio_energy(live1_mp4, hop=0.5)
+    assert e[2] > -24.0
+    assert e[8] < -35.0 and e[9] < -35.0
+    assert e[14] > -24.0
+
+    # 校验输出分辨率 1080x1920, 30fps, SAR 1:1 及 audit_video.py 0 告警
+    probe = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height,r_frame_rate,sample_aspect_ratio,pix_fmt",
+            "-of", "csv=p=0", str(out_video),
+        ],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    assert probe.startswith("1080,1920,1:1,30/1,yuv420p") or (
+        "1080,1920" in probe and "30/1" in probe and "yuv420p" in probe
+    ), probe
+
+    audit_script = Path(".agents/skills/boxing-video-review/scripts/audit_video.py")
+    proc = subprocess.run([sys.executable, str(audit_script), str(round_dir)], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert "分辨率: 1080x1920" in proc.stdout
+    assert "疑似吞尾字" not in proc.stdout

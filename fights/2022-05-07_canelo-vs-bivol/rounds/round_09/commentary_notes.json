@@ -1,0 +1,43 @@
+{
+  "round": 9,
+  "commentators": [
+    "Todd Grisham (主持)",
+    "Daniel Jacobs (前世界拳王，曾与阿瓦雷兹打满12回合)",
+    "Sergio Mora (前世界拳王)",
+    "Chris Mannix (记者)"
+  ],
+  "notes": [
+    {
+      "t": 2214.2,
+      "type": "expert_take",
+      "speaker": "Todd Grisham",
+      "raw_gist": "Concern from Eddy Reynoso and in Canelo's eyes; Canelo jumps off the stool to liven his legs for a better start in Round 9.",
+      "chinese_chat_angle": "第九回合开局前，阿瓦雷兹团队已经露出担忧，阿瓦刻意早早起身活动双腿，想在这回合打出一波强力反扑。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2242.5,
+      "type": "stats",
+      "speaker": "Todd Grisham / Sergio Mora",
+      "raw_gist": "Live odds still favor Canelo; Vegas history makes it notoriously hard to win a decision against Canelo (Golovkin twice, Mayweather had one draw card).",
+      "chinese_chat_angle": "令人意外的是，即便场面落后，第九回合实时赔率依然看好阿瓦雷兹，解说席也感慨在拉斯维加斯想靠点数赢阿瓦太难了，当年戈洛夫金两战、甚至梅威瑟都被裁判打出过平局。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2299.7,
+      "type": "expert_take",
+      "speaker": "Daniel Jacobs / Chris Mannix",
+      "raw_gist": "Bivol's footwork is the key: he doesn't smother himself coming in, and when Canelo attacks he bounces back still punching.",
+      "chinese_chat_angle": "解说席盛赞比沃尔的步法，进不卡身、退不失位，阿瓦雷兹刚想反攻，比沃尔后撤一步照样能把刺拳点出来。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2365.7,
+      "type": "expert_take",
+      "speaker": "Sergio Mora",
+      "raw_gist": "A much better round for Canelo; even though most shots land on Bivol's guard, Canelo is punching more and showing aggression.",
+      "chinese_chat_angle": "第九回合确实是阿瓦雷兹后半程表现最好的一回合，虽然很多拳依然砸在比沃尔抱架上，但靠着更主动的前压和出拳量把场面抢回了不少。",
+      "verified_on_video": true
+    }
+  ]
+}

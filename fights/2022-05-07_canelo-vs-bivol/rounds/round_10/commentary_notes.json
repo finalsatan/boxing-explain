@@ -1,0 +1,43 @@
+{
+  "round": 10,
+  "commentators": [
+    "Todd Grisham (主持)",
+    "Daniel Jacobs (前世界拳王，曾与阿瓦雷兹打满12回合)",
+    "Sergio Mora (前世界拳王)",
+    "Chris Mannix (记者)"
+  ],
+  "notes": [
+    {
+      "t": 2442.6,
+      "type": "stats",
+      "speaker": "Todd Grisham",
+      "raw_gist": "The live betting line has finally switched: Bivol is now the favorite entering the championship rounds.",
+      "chinese_chat_angle": "第十回合一开打，实时赔率终于彻底反转，比沃尔正式反超成为热门，现场观众都在喊着想帮阿瓦雷兹提气。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2506.1,
+      "type": "stats",
+      "speaker": "Todd Grisham (CompuBox)",
+      "raw_gist": "Punches landed through Round 9: Bivol 110/517 (21%) vs Canelo 61/370 (16%).",
+      "chinese_chat_angle": "九回合累计数据一弹出全场哗然，比沃尔一百一十中对阿瓦雷兹六十一中，差出将近五十拳。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2526.7,
+      "type": "expert_take",
+      "speaker": "Chris Mannix",
+      "raw_gist": "Canelo is usually one of the smartest boxers with Plan B and Plan C, yet tonight he hasn't figured out Bivol, who looks like the fresher fighter in Round 10.",
+      "chinese_chat_angle": "记者曼尼克斯感叹，平时最擅长靠备选战术翻盘的阿瓦雷兹，今晚所有方案都失灵了，打到第十回合反倒是比沃尔看起来体能更充沛。",
+      "verified_on_video": true
+    },
+    {
+      "t": 2589.8,
+      "type": "expert_take",
+      "speaker": "Daniel Jacobs",
+      "raw_gist": "Canelo's heavy planted feet help his explosiveness, but against a footwork technician like Bivol, looking good slipping isn't enough when you're down on the cards.",
+      "chinese_chat_angle": "前拳王雅各布斯点破要害，阿瓦雷兹双脚扎地发力虽然爆发强，但在比分落后时光靠帅气摇闪不够，面对顶级步法大师必须把脚下速度提起来。",
+      "verified_on_video": true
+    }
+  ]
+}

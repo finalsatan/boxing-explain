@@ -5,7 +5,22 @@ from pathlib import Path
 
 import pytest
 
-from boxing_explain.render import H, W, _schedule_commentary, _zoom_crop_filter
+from PIL import Image, ImageDraw
+
+from boxing_explain.render import (
+    H,
+    VH,
+    VW,
+    W,
+    _render_outro_backdrop,
+    _render_subtitle_png,
+    _render_vertical_hud_png,
+    _schedule_commentary,
+    _vertical_compose_filter,
+    _vfont,
+    _wrap_vertical_lines,
+    _zoom_crop_filter,
+)
 from boxing_explain.schemas import CommentaryLine, ZoomSpec
 from boxing_explain.tts import NarrationClip
 
@@ -62,3 +77,62 @@ def test_zoom_crop_filter_top_safe_vs_head_preservation():
     f_head = _zoom_crop_filter(ZoomSpec(scale=1.35, cx=0.36, cy=0.36))
     y_head = int(re.search(r"crop=\d+:\d+:\d+:(\d+)", f_head).group(1))
     assert y_head < 50
+
+
+def test_vertical_compose_filter_with_and_without_zoom():
+    plain = ";".join(_vertical_compose_filter("vnorm", "v0"))
+    assert f"scale={VW}:{VH}:force_original_aspect_ratio=increase,crop={VW}:{VH}" in plain
+    assert "gblur=sigma=28" in plain
+    assert "scale=1080:608:flags=lanczos,setsar=1" in plain
+    assert "overlay=0:560" in plain
+
+    zf = _zoom_crop_filter(ZoomSpec(scale=1.5, cx=0.5, cy=0.5))
+    zoomed = ";".join(_vertical_compose_filter("sl2_in", "sl2_v", zoom_filter=zf))
+    assert "crop=" in zoomed
+    assert zoomed.count("setsar=1") >= 3  # bg, zoom+fg, overlay
+
+
+def test_vertical_assets_and_subtitle_wrapping(tmp_path: Path):
+    # 1) 长字幕自动换行
+    img = Image.new("RGBA", (VW, VH), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    lines = _wrap_vertical_lines(
+        draw,
+        "比沃尔连续刺拳试探，随后后手直拳精准命中",
+        _vfont(54),
+        max_w=VW - 120,
+        max_chars_per_line=14,
+        stroke_width=6,
+    )
+    assert len(lines) == 2
+    assert all(len(ln) <= 14 for ln in lines)
+
+    # 2) 竖屏字幕 PNG、HUD PNG、片尾卡均为 1080x1920
+    sub_png = _render_subtitle_png(tmp_path / "sub.png", "这是一条竖屏测试字幕用于验证双行居中排版", layout="vertical")
+    with Image.open(sub_png) as im:
+        assert im.size == (VW, VH)
+
+    hud_png = _render_vertical_hud_png(
+        tmp_path / "hud.png",
+        badge_text="关键定格",
+        badge_bg=(218, 152, 24, 242),
+        title_text="虚晃击腹",
+        teaching_point="先虚招再沉重心击腹",
+        vertical_title="比沃尔 VS 阿瓦雷兹",
+        vertical_subtitle="第七回合解析",
+    )
+    with Image.open(hud_png) as im:
+        assert im.size == (VW, VH)
+
+    raw_bg = tmp_path / "raw_bg.png"
+    Image.new("RGB", (1920, 1080), (40, 60, 80)).save(raw_bg)
+    outro_jpg = _render_outro_backdrop(
+        raw_bg,
+        tmp_path / "outro.jpg",
+        round_num=7,
+        lessons=["控制中远距离刺拳节奏", "击腹后立刻侧步脱离围堵"],
+        edge="比沃尔控制节奏占优",
+        layout="vertical",
+    )
+    with Image.open(outro_jpg) as im:
+        assert im.size == (VW, VH)

@@ -1,0 +1,75 @@
+{
+  "round": 2,
+  "commentators": [
+    "Todd Grisham (主持)",
+    "Daniel Jacobs (前世界拳王，曾与阿瓦雷兹打满12回合)",
+    "Sergio Mora (前世界拳王)",
+    "Chris Mannix (记者)"
+  ],
+  "notes": [
+    {
+      "t": 563.8,
+      "type": "camp_intel",
+      "speaker": "Todd Grisham / Daniel Jacobs",
+      "raw_gist": "Mike Tyson shown ringside; commentators note he was the smaller man going up against big heavyweights, echoing Canelo moving up to 175.",
+      "chinese_chat_angle": "开局镜头给到场边观战的泰森，解说顺口打了个比方，泰森当年也是小个子硬刚重量级大块头，跟今晚阿瓦雷兹跨级挑战挺像。",
+      "verified_on_video": true
+    },
+    {
+      "t": 599.9,
+      "type": "expert_take",
+      "speaker": "Sergio Mora",
+      "raw_gist": "Bivol hasn't really let go of that right hand yet; Mora wants to see how Canelo reacts to the strength of Bivol's right hand to chin or body.",
+      "chinese_chat_angle": "前拳王莫拉敏锐点出，比沃尔开局还是刺拳铺路为主，真正的后手直拳还没完全放开，得看阿瓦怎么防他这手又直又穿的右手。",
+      "verified_on_video": true
+    },
+    {
+      "t": 616.5,
+      "type": "punch_call",
+      "speaker": "Sergio Mora",
+      "raw_gist": "Right at the end of round 1 and start of round 2 Canelo trying to sneak that uppercut on the inside; at 639.7s another uppercut just misses.",
+      "chinese_chat_angle": "从第一回合末到第二回合初，阿瓦雷兹一直在内围找机会偷一记上勾拳，虽然几下都擦着边挥空了，但现场观众每次都跟着起哄。",
+      "verified_on_video": true
+    },
+    {
+      "t": 662.7,
+      "type": "expert_take",
+      "speaker": "Sergio Mora / Daniel Jacobs",
+      "raw_gist": "Canelo's high guard is extremely tight and hard to get past, so Bivol has to be content with touching the gloves and taking what he can.",
+      "chinese_chat_angle": "解说席也叹服阿瓦雷兹的高抱架实在太密了，硬穿很难打进去，所以比沃尔干脆不强求一拳打穿，不断轻点拳套试探距离、能拿一分是一分。",
+      "verified_on_video": true
+    },
+    {
+      "t": 676.0,
+      "type": "expert_take",
+      "speaker": "Chris Mannix / Daniel Jacobs",
+      "raw_gist": "Just like against Callum Smith where Canelo constantly hit his arms to stop the jab, Jacobs noticed Canelo landing to Bivol's left shoulder/bicep to tire it out.",
+      "chinese_chat_angle": "记者翻出阿瓦打卡勒姆·史密斯的旧账——当年他专门砸对手左臂和二头肌来废掉刺拳。雅各布斯也发现，阿瓦今晚同样在往比沃尔左肩上招呼。",
+      "verified_on_video": true
+    },
+    {
+      "t": 703.9,
+      "type": "expert_take",
+      "speaker": "Daniel Jacobs",
+      "raw_gist": "Whenever Canelo starts loading up, even blocked shots still have a heavy thud and impact; Bivol is going to feel that soon.",
+      "chinese_chat_angle": "雅各布斯以过来人身份提醒，阿瓦雷兹一旦蓄力抡起来，哪怕你拿拳套架住了，那股穿透力照样震得胳膊发麻。",
+      "verified_on_video": true
+    },
+    {
+      "t": 723.6,
+      "type": "expert_take",
+      "speaker": "Sergio Mora",
+      "raw_gist": "Look at Bivol trying to be the boss—even if he makes it a little bit ugly, pushing him, leaning on him, making it uncomfortable for Canelo.",
+      "chinese_chat_angle": "解说莫拉夸比沃尔这一波打得够老道，哪怕画面看着有点乱、靠上去推顶缠靠，也要主动把节奏搅浑，绝不让阿瓦舒舒服服站在舒适区蓄力。",
+      "verified_on_video": true
+    },
+    {
+      "t": 767.9,
+      "type": "foreshadowing",
+      "speaker": "Chris Mannix / Daniel Jacobs",
+      "raw_gist": "Bivol looked sharp in the early rounds with a clear game plan and is throwing that right hand more than expected early on.",
+      "chinese_chat_angle": "到了第三回合初解说复盘，一致认为比沃尔前两回合状态极锐、战术执行彻底，而且后手直拳亮出来的频率比赛前预料得要高。",
+      "verified_on_video": true
+    }
+  ]
+}

@@ -13,6 +13,66 @@
       "source_clip_offset": 330.0,
       "range_seconds": [341.0, 522.0],
       "output": "output/2022-05-07_canelo-vs-bivol/round_01.mp4"
+    },
+    "round_02": {
+      "status": "completed",
+      "source_clip_offset": 565.0,
+      "range_seconds": [582.0, 762.0],
+      "output": "output/2022-05-07_canelo-vs-bivol/round_02.mp4"
+    },
+    "round_07": {
+      "status": "completed",
+      "source_clip_offset": 1085.0,
+      "range_seconds": [1116.0, 1295.0],
+      "tts_voice": "qwen3_base:funny_uncle_clone",
+      "output": "output/2022-05-07_canelo-vs-bivol/round_07.mp4",
+      "output_vertical": "output/2022-05-07_canelo-vs-bivol/round_07_vertical.mp4",
+      "cover": "output/2022-05-07_canelo-vs-bivol/round_07_cover.jpg"
+    },
+    "round_08": {
+      "status": "completed",
+      "source_clip_offset": 1270.0,
+      "range_seconds": [1297.0, 1474.0],
+      "tts_voice": "qwen3_base:funny_uncle_clone",
+      "output": "output/2022-05-07_canelo-vs-bivol/round_08.mp4",
+      "output_vertical": "output/2022-05-07_canelo-vs-bivol/round_08_vertical.mp4",
+      "cover": "output/2022-05-07_canelo-vs-bivol/round_08_cover.jpg"
+    },
+    "round_09": {
+      "status": "completed",
+      "source_clip_offset": 1452.0,
+      "range_seconds": [1479.0, 1657.0],
+      "tts_voice": "qwen3_base:funny_uncle_clone",
+      "output": "output/2022-05-07_canelo-vs-bivol/round_09.mp4",
+      "output_vertical": "output/2022-05-07_canelo-vs-bivol/round_09_vertical.mp4",
+      "cover": "output/2022-05-07_canelo-vs-bivol/round_09_cover.jpg"
+    },
+    "round_10": {
+      "status": "completed",
+      "source_clip_offset": 1635.0,
+      "range_seconds": [1660.0, 1838.0],
+      "tts_voice": "qwen3_base:funny_uncle_clone",
+      "output": "output/2022-05-07_canelo-vs-bivol/round_10.mp4",
+      "output_vertical": "output/2022-05-07_canelo-vs-bivol/round_10_vertical.mp4",
+      "cover": "output/2022-05-07_canelo-vs-bivol/round_10_cover.jpg"
+    },
+    "round_11": {
+      "status": "completed",
+      "source_clip_offset": 1816.0,
+      "range_seconds": [1842.0, 2021.0],
+      "tts_voice": "qwen3_base:funny_uncle_clone",
+      "output": "output/2022-05-07_canelo-vs-bivol/round_11.mp4",
+      "output_vertical": "output/2022-05-07_canelo-vs-bivol/round_11_vertical.mp4",
+      "cover": "output/2022-05-07_canelo-vs-bivol/round_11_cover.jpg"
+    },
+    "round_12": {
+      "status": "completed",
+      "source_clip_offset": 2002.0,
+      "range_seconds": [2025.0, 2204.0],
+      "tts_voice": "qwen3_base:funny_uncle_clone",
+      "output": "output/2022-05-07_canelo-vs-bivol/round_12.mp4",
+      "output_vertical": "output/2022-05-07_canelo-vs-bivol/round_12_vertical.mp4",
+      "cover": "output/2022-05-07_canelo-vs-bivol/round_12_cover.jpg"
     }
   }
 }

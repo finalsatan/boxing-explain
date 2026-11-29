@@ -219,6 +219,44 @@ def main() -> None:
                 print(f"  原速段 {idx} [{cur_t:5.1f}s -> {trig:5.1f}s] 段长 {seg_dur:5.2f}s | 精讲前留白 {margin:5.2f}s{m_flag}")
                 cur_t = trig
 
+    if analysis_p.exists():
+        sys.path.insert(0, str(Path.cwd()))
+        try:
+            from boxing_explain.schemas import RoundAnalysis
+            from boxing_explain.verify import build_sync_sheets, check_analysis_alignment, detect_scene_cuts
+
+            print("\n=== 5. 音画对齐、防剧透、切机位检测与 Sync Sheet 生成 ===")
+            ra = RoundAnalysis.model_validate_json(analysis_p.read_text(encoding="utf-8"))
+            align_issues = check_analysis_alignment(ra)
+            for issue in align_issues:
+                print(f"  ⚠️ {issue}")
+                warnings.append(issue)
+            if not align_issues:
+                print("  ✅ 脚本时间轴、定格点位置与防剧透检查全部通过")
+
+            # 检测源视频各精讲区间内是否存在突兀切机位
+            src_candidates = sorted(cache_dir.glob("source*.mp4")) if cache_dir.exists() else []
+            fight_json_p = analysis_p.parents[2] / "fight.json" if len(analysis_p.parents) >= 3 else Path("")
+            offset = 0.0
+            if fight_json_p.exists():
+                f_data = json.loads(fight_json_p.read_text(encoding="utf-8"))
+                r_key = f"round_{ra.number:02d}"
+                offset = float(f_data.get("rounds", {}).get(r_key, {}).get("source_clip_offset", 0.0))
+            if src_candidates:
+                src_v = src_candidates[0]
+                for m_idx, m in enumerate([x for x in ra.moments if x.enabled], 1):
+                    cuts = detect_scene_cuts(src_v, max(0.0, m.start - offset), max(0.0, m.end - offset))
+                    if cuts:
+                        msg = f"精讲 {m_idx}「{m.title}」源画面检测到突兀切机位: {cuts}"
+                        print(f"  ⚠️ {msg}")
+                        warnings.append(msg)
+
+            sheets = build_sync_sheets(parts_dir, audit_dir)
+            if sheets:
+                print(f"  已生成 {len(sheets)} 张带烧录字幕的精讲对照总览图 (sync_*_breakdown_*.jpg)")
+        except Exception as exc:
+            print(f"  ⚠️ 对齐检查模块加载异常: {exc}")
+
     print(f"\n已抽取 {len(list(audit_dir.glob('*.jpg')))} 张审核截图 → {audit_dir}")
     if warnings:
         print("\n⚠️ 发现以下自动化告警：")

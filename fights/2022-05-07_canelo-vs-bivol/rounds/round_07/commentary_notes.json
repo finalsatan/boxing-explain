@@ -1,0 +1,67 @@
+{
+  "round": 7,
+  "commentators": [
+    "Todd Grisham (主持)",
+    "Daniel Jacobs (前世界拳王，曾与阿瓦雷兹打满12回合)",
+    "Sergio Mora (前世界拳王)",
+    "Chris Mannix (记者)"
+  ],
+  "notes": [
+    {
+      "t": 1730.8,
+      "type": "expert_take",
+      "speaker": "Sergio Mora / Daniel Jacobs",
+      "raw_gist": "End of Round 6: Canelo's face is starting to redden and swell slightly, showing a bit of frustration, while Bivol keeps a calm poker face.",
+      "chinese_chat_angle": "第六回合打完，阿瓦雷兹脸上已经泛红微肿，眉宇间藏不住那股焦躁；反观比沃尔还是一张扑克脸，稳得像个冷血机器。",
+      "verified_on_video": true
+    },
+    {
+      "t": 1781.6,
+      "type": "stats",
+      "speaker": "Todd Grisham (CompuBox)",
+      "raw_gist": "Previous round (Round 6) CompuBox punches landed: Bivol 13 vs Canelo 6.",
+      "chinese_chat_angle": "上一回合的数据一出来就很说明问题，比沃尔有效命中十三拳，阿瓦雷兹只有六拳，差出了一倍多。",
+      "verified_on_video": true
+    },
+    {
+      "t": 1795.4,
+      "type": "expert_take",
+      "speaker": "Daniel Jacobs / Sergio Mora",
+      "raw_gist": "Canelo targets Bivol's left arm/bicep, repeating the Callum Smith gameplan to break down the lead arm, partly because he can't get clean headshots and has to settle for hitting something.",
+      "chinese_chat_angle": "注意看阿瓦雷兹开始狠砸比沃尔的左大臂了，这是他当年打废卡勒姆史密斯的压箱底绝活，想硬生生把比沃尔的前手刺拳废掉，但其实也是打不穿头部后退而求其次的无奈之举。",
+      "verified_on_video": true
+    },
+    {
+      "t": 1826.9,
+      "type": "punch_call",
+      "speaker": "Sergio Mora",
+      "raw_gist": "Nice right hook to the body by Canelo, digging down to Bivol's left side instead of punching straight into the arms.",
+      "chinese_chat_angle": "这一记右手击腹打得非常聪明，阿瓦没有硬往手臂上砸，而是绕开抱架直接往比沃尔左肋下面掏。",
+      "verified_on_video": true
+    },
+    {
+      "t": 1836.9,
+      "type": "camp_intel",
+      "speaker": "Joel Diaz (比沃尔助教，场边实时连线)",
+      "raw_gist": "In-round corner interview with Joel Diaz: Bivol is landing the cleanest shots, blocking almost everything Canelo throws (blocking four in a row), following the gameplan to perfection.",
+      "chinese_chat_angle": "转播方甚至在回合进行中连线了比沃尔的教练组，教练在场边一边看一边大喊：他防住了阿瓦几乎所有重拳，连挡四下，打出的全是最干净的有效命中。",
+      "verified_on_video": true
+    },
+    {
+      "t": 1882.7,
+      "type": "expert_take",
+      "speaker": "Daniel Jacobs",
+      "raw_gist": "Bivol absorbs Canelo's arm shots and grazing punches completely unfazed because he has already fought big destructive 175-lb punchers like Joe Smith Jr.",
+      "chinese_chat_angle": "很多中量级拳手挨到阿瓦这种砸手臂的重拳早就发怵了，但比沃尔纹丝不动，别忘了他在一百七十五磅连重炮手乔史密斯都硬扛过，这股天然体格和抗击打差距就在这摆着。",
+      "verified_on_video": true
+    },
+    {
+      "t": 1984.6,
+      "type": "foreshadowing",
+      "speaker": "Chris Mannix",
+      "raw_gist": "After Round 7: Mannix scores it 68-65 Bivol; says Bivol is landing more clean punches on Canelo than anyone since Golovkin in 2017-18. Also CompuBox: Bivol has landed double-digit punches in every single round, while Canelo has not landed double-digit punches in any round.",
+      "chinese_chat_angle": "七回合打完，现场专家已经把比分拉到了六十八比六十五比沃尔领先，甚至直言这是自戈洛夫金之后，在阿瓦雷兹身上打中最多清晰好拳的对手；更扎心的是数据，比沃尔每一回合命中都上了两位数，阿瓦雷兹至今一回合都没上过十拳。",
+      "verified_on_video": true
+    }
+  ]
+}

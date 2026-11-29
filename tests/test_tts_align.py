@@ -1,11 +1,23 @@
-"""测试 TTS 短句切块、字幕断行与时间对齐逻辑。"""
+"""测试 TTS 短句切块、字幕断行、时间对齐、静音切割与批量音色克隆逻辑。"""
 
+import json
 import re
+import sys
+import types
+from pathlib import Path
 
+import numpy as np
+
+from boxing_explain import tts as tts_mod
 from boxing_explain.tts import (
     _align_subtitles,
+    _fingerprint,
+    _ref_audio_fingerprint_part,
+    _split_audio_by_silences,
     _split_display_lines,
     _split_synth_chunks,
+    find_local_qwen_base_tts_model,
+    synthesize_batch,
 )
 
 
@@ -51,3 +63,163 @@ def test_align_subtitles_proportional_fallback():
     assert len(spans) >= 1
     assert spans[0].start >= 0.0
     assert abs(spans[-1].end - 6.0) < 0.05
+
+
+def _tone(sr: int, dur_s: float, freq: float = 220.0) -> np.ndarray:
+    t = np.arange(int(round(sr * dur_s)), dtype=np.float32) / sr
+    return 0.4 * np.sin(2 * np.pi * freq * t)
+
+
+def test_split_audio_by_silences_exact_and_short_internal_pause():
+    sr = 16000
+    # 前导静音 + 段1(含0.12s短停顿，不应切分) + 0.50s静音 + 段2 + 0.50s静音 + 段3 + 尾静音
+    wav = np.concatenate([
+        np.zeros(int(0.10 * sr), dtype=np.float32),
+        _tone(sr, 0.40),
+        np.zeros(int(0.12 * sr), dtype=np.float32),
+        _tone(sr, 0.40),
+        np.zeros(int(0.50 * sr), dtype=np.float32),
+        _tone(sr, 0.50),
+        np.zeros(int(0.50 * sr), dtype=np.float32),
+        _tone(sr, 0.45),
+        np.zeros(int(0.15 * sr), dtype=np.float32),
+    ])
+    bounds = _split_audio_by_silences(wav, sr, expected_segments=3, min_silence_s=0.35)
+    assert bounds is not None
+    assert len(bounds) == 3
+    for s, e in bounds:
+        assert s < e
+    # 段数不匹配时返回 None
+    assert _split_audio_by_silences(wav, sr, expected_segments=2, min_silence_s=0.35) is None
+    assert _split_audio_by_silences(wav, sr, expected_segments=4, min_silence_s=0.35) is None
+    # 单段模式忽略内部静音，返回完整非静音起止范围
+    single = _split_audio_by_silences(wav, sr, expected_segments=1, min_silence_s=0.35)
+    assert single is not None and len(single) == 1
+    assert single[0][0] < int(0.15 * sr)
+    assert single[0][1] > len(wav) - int(0.20 * sr)
+
+
+def test_split_audio_by_silences_handles_empty_and_pure_silence():
+    sr = 16000
+    assert _split_audio_by_silences(np.zeros(sr, dtype=np.float32), sr, 1) is None
+    assert _split_audio_by_silences(np.array([], dtype=np.float32), sr, 1) is None
+
+
+def test_find_local_qwen_base_tts_model_priority_and_env(tmp_path, monkeypatch):
+    hub = tmp_path / ".cache" / "huggingface" / "hub"
+    # 0.6B-Base 完整但优先级低于 1.7B-Base-8bit
+    s_06 = hub / "models--mlx-community--Qwen3-TTS-12Hz-0.6B-Base-8bit" / "snapshots" / "rev1"
+    s_06.mkdir(parents=True)
+    (s_06 / "config.json").write_text("{}", encoding="utf-8")
+    (s_06 / "model.safetensors").write_bytes(b"0")
+
+    # 1.7B-Base-bf16 缺 safetensors，应跳过
+    s_bf16 = hub / "models--mlx-community--Qwen3-TTS-12Hz-1.7B-Base-bf16" / "snapshots" / "rev1"
+    s_bf16.mkdir(parents=True)
+    (s_bf16 / "config.json").write_text("{}", encoding="utf-8")
+
+    # 1.7B-Base-8bit 完整，应优先命中
+    s_17 = hub / "models--mlx-community--Qwen3-TTS-12Hz-1.7B-Base-8bit" / "snapshots" / "rev1"
+    s_17.mkdir(parents=True)
+    (s_17 / "config.json").write_text("{}", encoding="utf-8")
+    (s_17 / "model.safetensors").write_bytes(b"0")
+
+    monkeypatch.delenv("BOXING_EXPLAIN_QWEN_BASE_TTS_MODEL", raising=False)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    assert find_local_qwen_base_tts_model() == str(s_17)
+
+    custom = tmp_path / "custom_base"
+    custom.mkdir()
+    monkeypatch.setenv("BOXING_EXPLAIN_QWEN_BASE_TTS_MODEL", str(custom))
+    assert find_local_qwen_base_tts_model() == str(custom)
+
+
+def test_ref_audio_fingerprint_changes_on_ref(tmp_path):
+    ref = tmp_path / "ref.wav"
+    ref.write_bytes(b"1234")
+    fp_none = _fingerprint("qwen3", "测试文本", "uncle_fu", "instruct")
+    fp_clone1 = _fingerprint(
+        "qwen3", "测试文本", "clone", "instruct" + _ref_audio_fingerprint_part(ref, "参考词A")
+    )
+    fp_clone2 = _fingerprint(
+        "qwen3", "测试文本", "clone", "instruct" + _ref_audio_fingerprint_part(ref, "参考词B")
+    )
+    assert fp_none != fp_clone1 != fp_clone2
+
+
+def test_synthesize_batch_qwen3_clone_and_cache(tmp_path, monkeypatch):
+    ref_audio = tmp_path / "ref.wav"
+    ref_audio.write_bytes(b"fake-wav")
+
+    fake_mlx = types.ModuleType("mlx")
+    fake_mx = types.ModuleType("mlx.core")
+    fake_mx.random = types.SimpleNamespace(seed=lambda s: None)
+    fake_mlx.core = fake_mx
+    monkeypatch.setitem(sys.modules, "mlx", fake_mlx)
+    monkeypatch.setitem(sys.modules, "mlx.core", fake_mx)
+
+    calls: list[dict] = []
+
+    class FakeModel:
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            sr = 24000
+            lines = kwargs["text"].split("\n")
+            for i, _ in enumerate(lines):
+                yield types.SimpleNamespace(
+                    audio=_tone(sr, 1.2, freq=200.0 + i * 40.0),
+                    sample_rate=sr,
+                )
+
+    monkeypatch.setattr(tts_mod, "find_local_qwen_base_tts_model", lambda: str(tmp_path))
+    monkeypatch.setattr(tts_mod, "_load_qwen_model", lambda p: FakeModel())
+
+    items = [
+        ("第一句测试解说，看前手刺拳试探。", tmp_path / "01.mp3"),
+        ("第二句测试解说，注意脚步横移拉出角度。", tmp_path / "02.mp3"),
+        ("第三句测试解说，后手直拳精准命中。", tmp_path / "03.mp3"),
+    ]
+    # max_batch_chars=36 会分成 2 批（前两句一组、第三句一组）
+    clips = synthesize_batch(
+        items,
+        backend="qwen3",
+        ref_audio=ref_audio,
+        ref_text="参考音频文本",
+        max_batch_chars=36,
+    )
+    assert len(clips) == 3
+    assert len(calls) == 2
+    assert calls[0]["split_pattern"] == "\n"
+    assert calls[0]["lang_code"] == "chinese"
+    assert calls[0]["ref_audio"] == str(ref_audio)
+    assert calls[0]["ref_text"] == "参考音频文本"
+    for clip in clips:
+        assert clip.audio_path.exists()
+        assert clip.audio_path.with_suffix(".subs.json").exists()
+        assert clip.duration > 0.5
+        assert len(clip.subtitles) >= 1
+
+    # 第二次调用应全部命中缓存，不再触发模型推理
+    calls.clear()
+    clips2 = synthesize_batch(
+        items,
+        backend="qwen3",
+        ref_audio=ref_audio,
+        ref_text="参考音频文本",
+        max_batch_chars=36,
+    )
+    assert len(calls) == 0
+    assert [c.duration for c in clips2] == [c.duration for c in clips]
+
+    # 修改第 3 句文本，仅重跑第 2 批（1 次调用），第 1 批继续命中缓存
+    items_modified = [items[0], items[1], ("第三句改写：重炮迎击直接打穿抱架。", tmp_path / "03.mp3")]
+    clips3 = synthesize_batch(
+        items_modified,
+        backend="qwen3",
+        ref_audio=ref_audio,
+        ref_text="参考音频文本",
+        max_batch_chars=36,
+    )
+    assert len(calls) == 1
+    assert json.loads((tmp_path / "03.subs.json").read_text(encoding="utf-8"))["text"] == items_modified[2][0]
+    assert len(clips3) == 3

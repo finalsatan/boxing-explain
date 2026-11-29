@@ -57,7 +57,7 @@ description: >-
 - 读取并执行 [boxing-commentary-mining](../boxing-commentary-mining/SKILL.md)，清洗该回合及下一回合前 45 秒字幕，产出 `fights/<slug>/rounds/round_XX/commentary_notes.json`。
 
 ### 阶段 3：分层看片与高帧率动作核实
-1. **粗看（1 fps，4×4 网格图）**：抽帧输出至 `cache/<slug>/round_XX/frames/coarse/`，结合 `audio_energy` 峰值与 `commentary_notes.json`，选出 4–5 个高教学价值节点。
+1. **粗看（1 fps，4×4 网格图）**：抽帧输出至 `cache/<slug>/round_XX/frames/coarse/`，结合 `audio_energy` 峰值、`commentary_notes.json` 以及可选的外部深度拉片笔记（`fights/<slug>/references/*.md`，如有，须去情绪化并以画面实锤为准），选出 4–5 个高教学价值节点。
 2. **精看（6 fps，3×3 网格图）**：输出至 `cache/<slug>/round_XX/frames/fine/`，校准起止秒数、`key_time` 定格帧及画面机位。
 3. **快攻复核（12 fps）**：凡涉及 2 拳以上近身连击或视线遮挡的片段，**必须抽 12 fps 逐帧核对每一拳的先后顺序、左右手和打击部位（头 vs 腹）**，并裁掉片段内的突兀切机位。
 
