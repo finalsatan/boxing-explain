@@ -1,10 +1,12 @@
 """ffmpeg / 图像相关的底层工具。"""
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -49,24 +51,96 @@ def duration(path: Path) -> float:
 
 @dataclass
 class Frame:
+    """一帧图像。前两个字段保持 `(t, image)` 位置顺序不变（向后兼容）。
+
+    `t` 为真实源帧时间戳（秒）；`pts` / `source_ms` 来自 ffmpeg `showinfo` 的真实 PTS；
+    `alias` 仅在需要（如证据清单 F001）时填写，`contact_sheets` 会自动渲染到角标。
+    """
+
     t: float
     image: Image.Image
+    pts: int | None = None
+    source_ms: int | None = None
+    alias: str | None = None
+
+
+_PTS_RE = re.compile(r"\bpts:\s*(-?\d+)")
+_PTS_TIME_RE = re.compile(r"\bpts_time:\s*(-?[0-9.]+)")
+
+
+@lru_cache(maxsize=64)
+def _stream_start_seconds(video: str) -> float:
+    """容器视频流起点秒数（非零 start_time 的源需要它把切片时间换算到容器时间轴）。"""
+    try:
+        proc = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=start_time", "-of", "json", video,
+            ],
+            capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            return 0.0
+        streams = (json.loads(proc.stdout or "{}") or {}).get("streams") or []
+        return float(streams[0].get("start_time") or 0.0) if streams else 0.0
+    except (OSError, ValueError, json.JSONDecodeError):  # pragma: no cover - 异常输入
+        return 0.0
+
+
+def parse_showinfo(stderr: str) -> list[tuple[int | None, float | None]]:
+    """从 ffmpeg stderr 解析 `[Parsed_showinfo_*]` 行的真实 `(pts, pts_time)`。"""
+    out: list[tuple[int | None, float | None]] = []
+    for line in stderr.splitlines():
+        if "Parsed_showinfo" not in line or " n:" not in line:
+            continue
+        m_pts = _PTS_RE.search(line)
+        m_t = _PTS_TIME_RE.search(line)
+        if m_pts is None and m_t is None:
+            continue
+        out.append((int(m_pts.group(1)) if m_pts else None, float(m_t.group(1)) if m_t else None))
+    return out
 
 
 def extract_frames(video: Path, start: float, end: float, fps: float, width: int) -> list[Frame]:
-    """按固定帧率抽帧。返回帧及其在原视频中的时间。"""
+    """按真实源帧 PTS 抽帧（半开区间 `[start, end)`，单位秒）。
+
+    使用 `-copyts` + `select` + `showinfo` + `-fps_mode passthrough`：
+    返回的 `Frame.t` 是真实源帧时间戳，不再用 `start + i / fps` 推算，
+    因此 VFR / 非整数帧率比下不会累积漂移；源帧率不足时不复制假帧（只返回真实帧）。
+    签名保持向后兼容。
+    """
+    if end <= start or fps <= 0:
+        return []
+    origin = _stream_start_seconds(str(video))
+    step = max(0.0, (1.0 / fps) - 0.002)
+    select = (
+        f"gte(t,{start + origin:.6f})*lt(t,{end + origin:.6f})*"
+        f"(isnan(prev_selected_t)+gte(t-prev_selected_t,{step:.6f}))"
+    )
     tmp = Path(tempfile.mkdtemp(prefix="frames_"))
     try:
-        run([
-            "ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}",
-            "-i", str(video), "-vf", f"fps={fps},scale={width}:-2",
-            "-q:v", "4", str(tmp / "%06d.jpg"),
-        ])
-        frames = []
-        for i, p in enumerate(sorted(tmp.glob("*.jpg"))):
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-nostdin", "-hide_banner", "-v", "info",
+                "-copyts", "-ss", f"{start:.6f}", "-to", f"{end:.6f}", "-i", str(video),
+                "-an", "-sn",
+                "-vf", f"select='{select}',scale={int(width)}:-2,showinfo",
+                "-fps_mode", "passthrough",
+                "-q:v", "4", str(tmp / "%06d.jpg"),
+            ],
+            capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"命令失败: ffmpeg 抽帧 {video}\n{proc.stderr[-2000:]}")
+        files = sorted(tmp.glob("*.jpg"))
+        info = parse_showinfo(proc.stderr)
+        frames: list[Frame] = []
+        for i, p in enumerate(files):
             img = Image.open(p)
             img.load()
-            frames.append(Frame(t=start + i / fps, image=img))
+            pts, pts_time = info[i] if i < len(info) else (None, None)
+            t = pts_time - origin if pts_time is not None else start + i / fps
+            frames.append(Frame(t=round(t, 6), image=img, pts=pts, source_ms=int(round(t * 1000))))
         return frames
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -88,6 +162,8 @@ def contact_sheets(frames: list[Frame], cols: int, rows: int, label_fmt: str = "
             x, y = (i % cols) * w, (i // cols) * h
             sheet.paste(fr.image.resize((w, h)), (x, y))
             label = label_fmt.format(fr.t)
+            if fr.alias:
+                label = f"{fr.alias} {label}"
             box = draw.textbbox((x + 4, y + 4), label, font=font)
             draw.rectangle((box[0] - 3, box[1] - 2, box[2] + 3, box[3] + 2), fill="black")
             draw.text((x + 4, y + 4), label, fill="yellow", font=font)

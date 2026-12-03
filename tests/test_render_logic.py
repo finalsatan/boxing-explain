@@ -8,10 +8,14 @@ import pytest
 from PIL import Image, ImageDraw
 
 from boxing_explain.render import (
+    BEAT_END_PAD,
+    BEAT_GAP,
     H,
+    MIN_BEAT_SPEED,
     VH,
     VW,
     W,
+    _plan_beat_timing,
     _render_outro_backdrop,
     _render_subtitle_png,
     _render_vertical_hud_png,
@@ -21,7 +25,7 @@ from boxing_explain.render import (
     _wrap_vertical_lines,
     _zoom_crop_filter,
 )
-from boxing_explain.schemas import CommentaryLine, ZoomSpec
+from boxing_explain.schemas import CommentaryLine, MomentBeat, ZoomSpec
 from boxing_explain.tts import NarrationClip
 
 
@@ -136,3 +140,32 @@ def test_vertical_assets_and_subtitle_wrapping(tmp_path: Path):
     )
     with Image.open(outro_jpg) as im:
         assert im.size == (VW, VH)
+
+
+def test_plan_beat_timing_freeze_slow_and_clamp():
+    # 1) freeze 拍：完全按音频+留白定格
+    b_frz = MomentBeat(mode="freeze", start=1505.4, text="停一下，看这波反扑。")
+    p_frz = _plan_beat_timing(b_frz, clip_dur=2.5, is_last=False)
+    assert p_frz["speed"] == 0.0
+    assert p_frz["total_dur"] == pytest.approx(2.5 + BEAT_GAP)
+    assert p_frz["hold_dur"] == pytest.approx(2.5 + BEAT_GAP)
+
+    # 2) slow 拍正常变速：1.2s 动作匹配 3.2s 音频+留白 -> speed ≈ 0.35x，无需尾部补静帧
+    b_slow = MomentBeat(mode="slow", start=1505.4, end=1506.6, text="先低头躲开第一拳。")
+    p_slow = _plan_beat_timing(b_slow, clip_dur=3.2, is_last=False)
+    assert MIN_BEAT_SPEED < p_slow["speed"] < 1.0
+    assert p_slow["hold_dur"] == pytest.approx(0.0)
+    assert p_slow["total_dur"] == pytest.approx(3.2 + BEAT_GAP)
+
+    # 3) slow 拍极短动作长音频：触及 MIN_BEAT_SPEED 下限，剩余时长用 hold_dur 停在终点帧
+    b_short = MomentBeat(mode="slow", start=1506.2, end=1506.5, text="这是一句比较长的解说词用来触发下限。")
+    p_short = _plan_beat_timing(b_short, clip_dur=5.0, is_last=True)
+    assert p_short["speed"] == pytest.approx(MIN_BEAT_SPEED)
+    assert p_short["hold_dur"] > 2.0
+    assert p_short["total_dur"] == pytest.approx(5.0 + BEAT_END_PAD)
+
+    # 4) normal 回看拍：恒为 1.0x 原速
+    b_norm = MomentBeat(mode="normal", start=1505.4, end=1507.6, text="再原速看一遍。")
+    p_norm = _plan_beat_timing(b_norm, clip_dur=1.5, is_last=True)
+    assert p_norm["speed"] == 1.0
+    assert p_norm["total_dur"] >= 2.2

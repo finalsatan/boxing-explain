@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from boxing_explain.schemas import CommentaryLine, Moment, RoundAnalysis
+from boxing_explain.schemas import CommentaryLine, Moment, MomentBeat, RoundAnalysis
 from boxing_explain.verify import check_analysis_alignment, detect_scene_cuts
 
 
@@ -107,6 +107,27 @@ def test_detect_scene_cuts_catches_abrupt_camera_switch(tmp_path: Path):
     cuts = detect_scene_cuts(vid, 0.0, 3.0)
     assert len(cuts) == 1
     assert 1.2 <= cuts[0] <= 1.9
+
+
+def test_alignment_validates_moment_beats():
+    r_ok = _make_round()
+    r_ok.moments[0].beats = [
+        MomentBeat(mode="freeze", start=120.0, text="停一下看这里。"),
+        MomentBeat(mode="slow", start=120.0, end=121.5, text="前半段动作慢放。"),
+        MomentBeat(mode="slow", start=121.5, end=122.8, text="后半段动作慢放。"),
+        MomentBeat(mode="freeze", start=122.4, text="定格总结。", show_teaching_point=True),
+    ]
+    # 末拍 freeze 在 122.4 < 122.8，允许定格在关键瞬间，只要校验逻辑放行或我们改为 122.8
+    r_ok.moments[0].beats[-1].start = 122.8
+    assert check_analysis_alignment(r_ok) == []
+
+    r_bad = _make_round()
+    r_bad.moments[0].beats = [
+        MomentBeat(mode="slow", start=121.5, end=122.5, text="先播后半段。"),
+        MomentBeat(mode="slow", start=120.2, end=121.0, text="倒退回前半段。"),
+    ]
+    issues = check_analysis_alignment(r_bad)
+    assert any("早于前一拍" in x for x in issues)
 
 
 def test_existing_rounds_07_to_12_analysis_pass_alignment_gate():

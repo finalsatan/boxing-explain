@@ -91,6 +91,75 @@ class CommentaryLine(BaseModel):
     text: str = Field(description="中文口语伴随解说词（轻松看球聊天风格，1-2 句）")
 
 
+class FreezeAnnotation(BaseModel):
+    """L0.5 定格帧战术画板标注指令（相对原始 16:9 画面的归一化 [0, 1] 坐标）。"""
+    kind: Literal["circle", "arrow", "spotlight", "callout"]
+    color: Literal["red", "gold", "cyan", "white"] = "gold"
+    x: float = Field(ge=0.0, le=1.0, description="焦点或起点归一化横坐标")
+    y: float = Field(ge=0.0, le=1.0, description="焦点或起点归一化纵坐标")
+    r: Optional[float] = Field(
+        default=None, ge=0.02, le=0.35, description="circle / spotlight 半径（相对画面高度）"
+    )
+    x2: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="arrow 终点横坐标")
+    y2: Optional[float] = Field(default=None, ge=0.0, le=1.0, description="arrow 终点纵坐标")
+    label: Optional[str] = Field(default=None, max_length=16, description="极简标签，如 '前脚占外侧'")
+
+
+# ---------- 第一性原理物理事实（手性/拳重）----------
+
+HandSide = Literal["left", "right", "both", "none"]
+PowerLevel = Literal["feint_post", "light_probe", "crisp_snap", "heavy_power", "defense_move"]
+
+
+class MomentBeat(BaseModel):
+    """精讲分拍锚点：将一句解说词精确绑定到一段慢放/点刹定格/原速动作或一帧定格画面。"""
+    mode: Literal["freeze", "slow", "normal", "step"] = Field(
+        default="slow",
+        description=(
+            "step=点刹定格流（以 play_speed 从 start 播到触点帧 end 后立刻原地定格直至本句念完）；"
+            "freeze=在 start 帧定格讲解；slow=从 start 匀速慢放到 end；normal=原速回看"
+        ),
+    )
+    start: float = Field(description="该节拍对应的原视频起始秒数（freeze 模式即定格帧时间）")
+    end: Optional[float] = Field(
+        default=None,
+        description="该节拍对应的原视频结束/触点秒数（step/slow/normal 模式必填且 > start；freeze 模式忽略）",
+    )
+    play_speed: float = Field(
+        default=0.60,
+        ge=0.25,
+        le=1.0,
+        description="仅 step 模式生效：推进到触点帧的播放倍速（默认 0.60x 干脆利落，到位即冻住）",
+    )
+    text: str = Field(description="该节拍精确同步的中文口语解说词（step 模式建议 4-12 字极短动作词）")
+    show_teaching_point: bool = Field(
+        default=False,
+        description="是否在该节拍显示金色教学要点横幅（通常设在最后一条 freeze 总结拍）",
+    )
+    zoom: Optional[ZoomSpec] = Field(
+        default=None,
+        description="可选局部放大覆盖；为 None 时继承 Moment.zoom",
+    )
+    annotations: list[FreezeAnnotation] = Field(
+        default_factory=list,
+        description="L0.5 定格战术标注（仅 freeze 模式绘制，单帧建议 ≤ 2 个）",
+    )
+    actor: Optional[str] = Field(default=None, description="本拍动作执行方选手名")
+    hand: Optional[HandSide] = Field(
+        default=None,
+        description=(
+            "出拳/动作手别：left=左手(右势前手)/right=右手(右势后手)/both=双手抱架/none=纯步法闪躲"
+        ),
+    )
+    power_level: Optional[PowerLevel] = Field(
+        default=None,
+        description=(
+            "物理发力等级：feint_post(虚晃/伸臂顶架) / light_probe(轻刺点控) / "
+            "crisp_snap(冷脆快拳) / heavy_power(蹬转重拳) / defense_move(纯防守移动)"
+        ),
+    )
+
+
 class Moment(BaseModel):
     """最终剪辑使用的教学精讲片段（候选 + 精看结果合并）。"""
     category: Category
@@ -105,6 +174,40 @@ class Moment(BaseModel):
     confidence: Literal["high", "medium", "low"]
     enabled: bool = True
     zoom: Optional[ZoomSpec] = None
+    beats: list[MomentBeat] = Field(
+        default_factory=list,
+        description="分拍锚定列表；非空时按节拍逐拍精确同步音画，替代匀速双遍循环模式",
+    )
+    replay_normal_after: bool = Field(
+        default=False,
+        description="拆解结束后是否紧接一段 1.0x 原速纯现场原声重播（先拆透再原速回味，强化顿悟感）",
+    )
+    setup_cause: str = Field(
+        default="",
+        description="前置铺垫与因果（为什么这一招能打成，或对手暴露了什么习惯/空档）",
+    )
+    practical_drill: str = Field(
+        default="",
+        description="给业余爱好者的实战/打靶迁移启示（怎么练、怎么用或怎么防）",
+    )
+    evidence_refs: list[str] = Field(
+        default_factory=list,
+        description="事实证据锚点（如 原解说字幕时间戳、12fps 精看帧区间、manifest 证据帧区间）",
+    )
+    manifest_id: Optional[str] = Field(
+        default=None, description="支撑该精讲片段的最终 EvidenceManifest ID"
+    )
+    verified_facts: list[dict] = Field(
+        default_factory=list,
+        description="经 P03 独立复核为 supported 的客观事实快照",
+    )
+    limitations: list[str] = Field(
+        default_factory=list,
+        description="遮挡/机位导致无法确认的技术细节说明",
+    )
+    reobserve_count: int = Field(
+        default=0, ge=0, description="触发受控自适应复看的次数（0-2）"
+    )
 
 
 class RoundAnalysis(BaseModel):
@@ -121,9 +224,186 @@ class RoundAnalysis(BaseModel):
         default_factory=list,
         description="完整回合伴随式解说词列表；非空时默认以“完整回合陪看 + 教学精讲插播”模式渲染",
     )
+    round_theme: str = Field(
+        default="",
+        description="本回合核心战术看点（≤20 字），在完整回合开场标题卡中展示，帮助观众带着问题看比赛",
+    )
+    visual_style: Literal["classic", "clean"] = Field(
+        default="classic",
+        description="classic=带角标/横幅/片尾卡教学风；clean=对标实战拉片风（零角标、无转场黑场、紧凑描边字幕、硬切直连）",
+    )
+
+
+# ---------- 运动学与声学物理事实提取结果 ----------
+
+
+class BeatPhysicalFacts(BaseModel):
+    """单拍实测物理事实（纯 ffmpeg + numpy 测得，供 linter 交叉校验手脚/拳重标签）。"""
+    beat_index: int = Field(description="对应 Moment.beats 的 1-based 序号（与 analysis.json 完全一致）")
+    start: float = Field(description="该拍原视频起始秒数")
+    end: float = Field(description="该拍原视频结束/触点秒数")
+    peak_motion_speed: float = Field(ge=0.0, le=100.0, description="上肢交锋核心区相邻帧位移速率 95 分位（归一化 0-100）")
+    motion_blur_drop: float = Field(ge=0.0, le=100.0, description="高速帧相对静止帧的水平梯度高频能量下降量（动态模糊程度 0-100）")
+    contact_dwell_ms: int = Field(ge=0, description="触点邻域内最长连续低变化驻留时长（毫秒，1 帧 = 40ms）")
+    torso_turn_score: float = Field(ge=0.0, description="腰胯带在整拍内的外观变化幅度（转胯送肩强度）")
+    target_recoil_score: float = Field(ge=0.0, description="触点后上半身受迫运动能量")
+    impact_transient_db: float = Field(description="100-2500Hz 皮革击打频段 20ms 峰值包络相对底噪突显度（dB，全静音为 0.0）")
+    suggested_power_level: PowerLevel = Field(description="依据五维物理量判定的发力等级")
+
+
+class MomentPhysicalFacts(BaseModel):
+    moment_index: int = Field(description="启用精讲点的 1-based 序号")
+    title: str
+    start: float
+    end: float
+    slow8x_video: str = Field(description="0.125x 运动尾迹检验视频相对路径")
+    audio_1x: str = Field(description="1.0x 原声切片相对路径")
+    beats: list[BeatPhysicalFacts] = Field(default_factory=list)
+
+
+class RoundPhysicalFacts(BaseModel):
+    schema_version: str = "1.0"
+    round_number: int
+    moments: list[MomentPhysicalFacts] = Field(default_factory=list)
+
+    def beat_facts(self, moment_index: int, beat_index: int) -> BeatPhysicalFacts | None:
+        for m in self.moments:
+            if m.moment_index == moment_index:
+                for b in m.beats:
+                    if b.beat_index == beat_index:
+                        return b
+        return None
 
 
 class RoundWrapUp(BaseModel):
     intro_narration: str = Field(description="片头口语解说，中文 2-3 句，交代本回合看点")
     outro_narration: str = Field(description="片尾口语总结，中文 2-3 句")
     lessons: list[str] = Field(description="给学习者的 2-4 条可练习的要点，每条 ≤20 字")
+
+
+# ---------- TTS Stage 清单协议（解耦配音与渲染） ----------
+
+class SubtitleSpanModel(BaseModel):
+    start: float
+    end: float
+    text: str
+
+
+class NarrationItem(BaseModel):
+    key: str = Field(description="语义键，如 'live_01', 'moment_01_b02', 'outro'")
+    text: str
+    audio_path: str = Field(description="相对 cache/<slug>/round_XX/ 或绝对路径")
+    duration: float
+    cps: float = Field(default=0.0, description="实测语速（汉字/秒）")
+    tail_db: Optional[float] = Field(default=None, description="末尾 80ms RMS 响度（dB）")
+    asr_cer: Optional[float] = Field(default=None, description="可选本地 ASR 回译字符错误率")
+    asr_tail_ok: Optional[bool] = Field(default=None, description="可选本地 ASR 尾字完整性检查")
+    needs_human_listen: bool = False
+    subtitles: list[SubtitleSpanModel] = Field(default_factory=list)
+
+
+class NarrationManifest(BaseModel):
+    schema_version: str = "1.0"
+    round_number: int
+    backend: str
+    voice: str
+    items: dict[str, NarrationItem] = Field(default_factory=dict)
+
+
+# ---------- TimelinePlanner 求解器协议 ----------
+
+class ScheduledCommentary(BaseModel):
+    key: str
+    orig_start: float
+    rel_start: float
+    duration: float
+    recommended_atempo: float = 1.0
+
+
+class LiveSegmentPlan(BaseModel):
+    seg_index: int
+    start: float
+    end: float
+    duration: float
+    speech_duration: float
+    silence_ratio: float
+    pre_moment_gap: Optional[float] = None
+    scheduled: list[ScheduledCommentary] = Field(default_factory=list)
+
+
+class BeatTimingPlan(BaseModel):
+    beat_index: int
+    key: str
+    mode: Literal["freeze", "slow", "normal", "step"]
+    total_dur: float
+    speed: float
+    play_dur: float
+    hold_dur: float
+
+
+class MomentPlan(BaseModel):
+    moment_index: int
+    title: str
+    trigger_t: float
+    beats: list[BeatTimingPlan] = Field(default_factory=list)
+
+
+class OverflowFixRequest(BaseModel):
+    key: str
+    seg_index: int
+    text: str
+    audio_duration: float
+    available_duration: float
+    suggested_max_chars: int
+
+
+class TimelinePlan(BaseModel):
+    schema_version: str = "1.0"
+    round_number: int
+    full_mode: bool
+    live_segments: list[LiveSegmentPlan] = Field(default_factory=list)
+    moments: list[MomentPlan] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    overflow_fixes: list[OverflowFixRequest] = Field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.overflow_fixes and not self.warnings
+
+
+# ---------- Pre-TTS Linter & Automated Audit 协议 ----------
+
+class LintIssue(BaseModel):
+    severity: Literal["error", "warning"]
+    code: str
+    location: str
+    message: str
+    suggestion: str = ""
+
+
+class AuditReport(BaseModel):
+    schema_version: str = "1.0"
+    round_number: int
+    video_path: str
+    width: int = 0
+    height: int = 0
+    duration: float = 0.0
+    size_mb: float = 0.0
+    warnings: list[str] = Field(default_factory=list)
+    lint_issues: list[LintIssue] = Field(default_factory=list)
+    needs_human_listen: list[str] = Field(default_factory=list)
+    needs_human_visual: list[str] = Field(default_factory=list)
+    sync_sheets: list[str] = Field(default_factory=list)
+    audit_frames: list[str] = Field(default_factory=list)
+    edit_map_path: Optional[str] = Field(
+        default=None, description="本次成片对应的 edit_map.json 路径（源毫秒↔成品毫秒映射）"
+    )
+
+    @property
+    def passed(self) -> bool:
+        return (
+            not self.warnings
+            and not any(i.severity == "error" for i in self.lint_issues)
+            and not self.needs_human_listen
+            and not self.needs_human_visual
+        )

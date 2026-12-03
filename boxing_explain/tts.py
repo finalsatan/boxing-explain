@@ -489,7 +489,7 @@ def _split_audio_by_silences(
     sr: int,
     expected_segments: int,
     min_silence_s: float = 0.35,
-    thresh_ratio: float = 0.06,
+    thresh_ratio: float = 0.025,
 ) -> list[tuple[int, int]] | None:
     """按静音间隔将连续波形切分为指定段数；段数匹配时返回起止采样点列表，不匹配返回 None。"""
     if expected_segments <= 0 or sr <= 0:
@@ -547,7 +547,11 @@ def _split_audio_by_silences(
         bounds.append(e * hop)
     bounds.append(end_sample)
 
-    segments = [(bounds[2 * i], bounds[2 * i + 1]) for i in range(expected_segments)]
+    tail_guard = int(0.10 * sr)
+    segments = [
+        (bounds[2 * i], min(len(flat), bounds[2 * i + 1] + tail_guard))
+        for i in range(expected_segments)
+    ]
     if any(e <= s for s, e in segments):
         return None
     return segments
@@ -946,3 +950,292 @@ def synthesize_batch(
             )
 
     return [r for r in results if r is not None]
+
+
+# ---------- TTS Stage 独立封装（NarrationManifest + 可选 ASR 回译校验） ----------
+
+def _probe_tail_db(audio_path: Path, window_ms: int = 80) -> float:
+    """计算音频末尾 window_ms 的 RMS 响度（dB），用于自动拦截吞尾字截断。"""
+    sr = 16000
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    n = max(1, int(sr * window_ms / 1000.0))
+    tail = pcm[-n:] if len(pcm) >= n else pcm
+    if len(tail) == 0:
+        return -100.0
+    rms = float(np.sqrt(np.mean(tail ** 2) + 1e-12))
+    return round(float(20.0 * np.log10(rms)), 2)
+
+
+def _probe_active_speech_duration(
+    audio_path: Path,
+    fallback_dur: float,
+    silence_db: float = -40.0,
+) -> float:
+    """测量剥离首尾静音保护垫（Redline #4 ≥250ms 尾静音）后的真实发声跨度（秒）。"""
+    if not audio_path.exists():
+        return max(0.2, fallback_dur)
+    sr = 16000
+    hop = int(sr * 0.02)  # 20ms 帧长
+    try:
+        raw = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"],
+            capture_output=True,
+            check=True,
+        ).stdout
+    except Exception:
+        return max(0.2, fallback_dur)
+    pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    n_frames = len(pcm) // hop
+    if n_frames < 2:
+        return max(0.2, fallback_dur)
+    frames = pcm[: n_frames * hop].reshape(n_frames, hop)
+    frame_db = 20.0 * np.log10(np.sqrt(np.mean(frames ** 2, axis=1) + 1e-12))
+    voiced = frame_db > silence_db
+    idx = np.where(voiced)[0]
+    if len(idx) < 2:
+        return max(0.2, fallback_dur)
+    bridged = voiced.copy()
+    for a_i, b_i in zip(idx[:-1], idx[1:]):
+        if b_i - a_i <= 8:  # 桥接 <= 160ms 辅音闭塞间隙，排除句间停顿与首尾静音垫
+            bridged[a_i:b_i] = True
+    active = float(np.sum(bridged)) * 0.02
+    return max(0.2, active)
+
+
+def collect_round_narration_tasks(
+    analysis,
+    round_dir: Path,
+    *,
+    min_confidence: str = "medium",
+) -> list[tuple[str, str, Path]]:
+    """按统一语义键收集整回合待合成配音任务：(key, text, out_mp3)。"""
+    conf_rank = {"low": 0, "medium": 1, "high": 2}
+    min_rank = conf_rank.get(min_confidence, 1)
+    moments = sorted(
+        (m for m in analysis.moments if m.enabled and conf_rank[m.confidence] >= min_rank),
+        key=lambda m: m.end,
+    )
+    narr_dir = round_dir / "narration"
+    tasks: list[tuple[str, str, Path]] = []
+
+    if analysis.commentary:
+        for i, line in enumerate(analysis.commentary, 1):
+            tasks.append((f"live_{i:02d}", line.text, narr_dir / f"live_{i:02d}.mp3"))
+    else:
+        tasks.append(("intro", analysis.intro_narration, narr_dir / "intro.mp3"))
+
+    for i, m in enumerate(moments, 1):
+        if m.beats:
+            for j, b in enumerate(m.beats, 1):
+                tasks.append((f"moment_{i:02d}_b{j:02d}", b.text, narr_dir / f"moment_{i:02d}_b{j:02d}.mp3"))
+        else:
+            tasks.append((f"moment_{i:02d}", m.narration, narr_dir / f"moment_{i:02d}.mp3"))
+
+    if analysis.outro_narration and analysis.outro_narration.strip():
+        tasks.append(("outro", analysis.outro_narration, narr_dir / "outro.mp3"))
+    return tasks
+
+
+def synthesize_round(
+    analysis,
+    round_dir: Path,
+    *,
+    voice: str | None = None,
+    rate: str = DEFAULT_EDGE_RATE,
+    backend: str | None = None,
+    instruct: str = DEFAULT_QWEN_INSTRUCT,
+    ref_audio: Path | str | None = None,
+    ref_text: str | None = None,
+    min_confidence: str = "medium",
+    force: bool = False,
+    asr_check: bool = False,
+):
+    """独立 TTS Stage：用 synthesize_batch 批量合成整回合配音并输出 narration/manifest.json。"""
+    from .schemas import NarrationItem, NarrationManifest, SubtitleSpanModel
+
+    tasks = collect_round_narration_tasks(analysis, round_dir, min_confidence=min_confidence)
+    clips = synthesize_batch(
+        [(text, out_mp3) for _, text, out_mp3 in tasks],
+        voice=voice,
+        rate=rate,
+        backend=backend,
+        instruct=instruct,
+        ref_audio=ref_audio,
+        ref_text=ref_text,
+        force=force,
+    )
+
+    req_backend = (backend or os.environ.get("BOXING_EXPLAIN_TTS_BACKEND", "auto")).lower()
+    if req_backend == "auto":
+        has_qwen = find_local_qwen_base_tts_model() if ref_audio is not None else find_local_qwen_tts_model()
+        req_backend = "qwen3" if has_qwen else "edge"
+    resolved_voice = voice or (DEFAULT_QWEN_SPEAKER if req_backend == "qwen3" else DEFAULT_EDGE_VOICE)
+
+    items: dict[str, NarrationItem] = {}
+    for (key, text, out_mp3), clip in zip(tasks, clips):
+        chars = _spoken_char_count(text)
+        active_dur = _probe_active_speech_duration(clip.audio_path, clip.duration)
+        cps = round(chars / active_dur, 2)
+        tail_db = _probe_tail_db(clip.audio_path) if clip.audio_path.exists() else None
+        try:
+            rel_path = str(clip.audio_path.resolve().relative_to(round_dir.resolve()))
+        except ValueError:
+            rel_path = str(clip.audio_path)
+        items[key] = NarrationItem(
+            key=key,
+            text=text,
+            audio_path=rel_path,
+            duration=round(clip.duration, 3),
+            cps=cps,
+            tail_db=tail_db,
+            needs_human_listen=bool(tail_db is not None and tail_db > -22.0),
+            subtitles=[SubtitleSpanModel(start=s.start, end=s.end, text=s.text) for s in clip.subtitles],
+        )
+
+    manifest = NarrationManifest(
+        round_number=analysis.number,
+        backend=req_backend,
+        voice=resolved_voice,
+        items=items,
+    )
+    if asr_check:
+        manifest = verify_manifest_with_asr(manifest, round_dir)
+
+    manifest_path = round_dir / "narration" / "manifest.json"
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+    return manifest
+
+
+def load_narration_manifest(round_dir: Path):
+    """读取 cache/<slug>/round_XX/narration/manifest.json；不存在时返回 None。"""
+    from .schemas import NarrationManifest
+
+    manifest_path = round_dir / "narration" / "manifest.json"
+    if not manifest_path.exists():
+        return None
+    return NarrationManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+
+
+def build_manifest_from_cache(
+    analysis,
+    round_dir: Path,
+    *,
+    min_confidence: str = "medium",
+):
+    """若整回合 *.mp3 与 *.subs.json 已完整缓存且文本一致，零 GPU 耗时生成 narration/manifest.json。"""
+    from .schemas import NarrationItem, NarrationManifest, SubtitleSpanModel
+
+    tasks = collect_round_narration_tasks(analysis, round_dir, min_confidence=min_confidence)
+    items: dict[str, NarrationItem] = {}
+    backend = "cached"
+    voice = "cached"
+    for key, text, out_mp3 in tasks:
+        meta_path = out_mp3.with_suffix(".subs.json")
+        if not (out_mp3.exists() and meta_path.exists()):
+            return None
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if meta.get("text") != text:
+            return None
+        backend = str(meta.get("backend", backend))
+        voice = str(meta.get("voice", voice))
+        dur = float(meta["duration"])
+        chars = _spoken_char_count(text)
+        active_dur = _probe_active_speech_duration(out_mp3, dur)
+        cps = round(chars / active_dur, 2)
+        tail_db = _probe_tail_db(out_mp3)
+        try:
+            rel_path = str(out_mp3.resolve().relative_to(round_dir.resolve()))
+        except ValueError:
+            rel_path = str(out_mp3)
+        items[key] = NarrationItem(
+            key=key,
+            text=text,
+            audio_path=rel_path,
+            duration=round(dur, 3),
+            cps=cps,
+            tail_db=tail_db,
+            needs_human_listen=bool(tail_db > -22.0),
+            subtitles=[SubtitleSpanModel(**s) for s in meta.get("subtitles", [])],
+        )
+
+    manifest = NarrationManifest(
+        round_number=analysis.number,
+        backend=backend,
+        voice=voice,
+        items=items,
+    )
+    manifest_path = round_dir / "narration" / "manifest.json"
+    manifest_path.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
+    return manifest
+
+
+def manifest_item_to_clip(item, round_dir: Path) -> NarrationClip:
+    """将 NarrationItem 转为渲染器所需的 NarrationClip。"""
+    p = Path(item.audio_path)
+    if not p.is_absolute():
+        p = round_dir / p
+    subs = [SubtitleSpan(start=s.start, end=s.end, text=s.text) for s in item.subtitles]
+    return NarrationClip(audio_path=p, duration=item.duration, subtitles=subs)
+
+
+def _normalize_zh_for_cer(text: str) -> str:
+    return re.sub(r"[\s，。！？；、：“”\"'（）()·—\-,.!?;:]", "", text).lower()
+
+
+def _char_error_rate(ref: str, hyp: str) -> float:
+    """计算中文归一化字符错误率（Levenshtein CER）。"""
+    r = _normalize_zh_for_cer(ref)
+    h = _normalize_zh_for_cer(hyp)
+    if not r:
+        return 0.0 if not h else 1.0
+    prev = list(range(len(h) + 1))
+    for i, rc in enumerate(r, 1):
+        cur = [i] + [0] * len(h)
+        for j, hc in enumerate(h, 1):
+            cost = 0 if rc == hc else 1
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+        prev = cur
+    return round(prev[-1] / len(r), 3)
+
+
+def verify_manifest_with_asr(
+    manifest,
+    round_dir: Path,
+    *,
+    model_repo: str = "mlx-community/whisper-small-mlx",
+    max_cer: float = 0.22,
+):
+    """可选 P2 闭环：用本地 mlx-whisper 对配音回译校验 CER 与尾字完整性。
+
+    若当前环境未安装 mlx_whisper，则优雅跳过并保持原 manifest 不变。
+    """
+    try:
+        import mlx_whisper  # type: ignore
+    except ImportError:
+        return manifest
+
+    for item in manifest.items.values():
+        audio_p = Path(item.audio_path)
+        if not audio_p.is_absolute():
+            audio_p = round_dir / audio_p
+        if not audio_p.exists():
+            continue
+        res = mlx_whisper.transcribe(str(audio_p), path_or_hf_repo=model_repo, language="zh")
+        hyp = str(res.get("text", "")).strip()
+        cer = _char_error_rate(item.text, hyp)
+        ref_norm = _normalize_zh_for_cer(item.text)
+        hyp_norm = _normalize_zh_for_cer(hyp)
+        tail_ok = True
+        if len(ref_norm) >= 2:
+            tail_ok = ref_norm[-1] in hyp_norm[-3:] if len(hyp_norm) >= 1 else False
+        item.asr_cer = cer
+        item.asr_tail_ok = tail_ok
+        if cer > max_cer or not tail_ok:
+            item.needs_human_listen = True
+    return manifest

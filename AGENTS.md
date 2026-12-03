@@ -7,7 +7,14 @@
 - `boxing_explain/`：核心 Python 包
   - `schemas.py`：Pydantic 数据结构（`Segmentation`、`RoundAnalysis`、`CommentaryLine`、`ZoomSpec` 等）
   - `download.py`：`yt-dlp` 下载（支持 `cookies_from_browser`、1080p 优先）与 VTT 字幕解析
-  - `media.py`：`ffmpeg` 抽帧、网格图拼接、音频能量曲线与 macOS/Linux 中文字体探测
+  - `media.py`：`ffmpeg` 真实源 PTS 抽帧、网格图拼接、音频能量曲线与 macOS/Linux 中文字体探测
+  - `evidence.py`：源时间轴有理数探测、SHA-256 不可变 `EvidenceManifest`（`F001..` 短别名、局部裁剪）与 `EditMap` 双向时间映射
+  - `vision_adapter.py`：统一 `VisionModel` 适配层（Claude / Gemini REST / Qwen3-VL OpenAI 兼容 / `FakeVisionModel`）、SHA-256 缓存与 `BudgetLedger`
+  - `knowledge.py` + `knowledge/boxing_terms.json`：`boxing-taxonomy@1` 受控动作词典、反幻觉领域校验器与静态专业术语库
+  - `discovery.py`：覆盖优先滑窗生成、Temporal IoU 候选合并、dHash 重放标记与五维多样性排序
+  - `analyze.py`：受控证据驱动五步分析（P01 滑窗发现 → P02 观察+自适应复看 → P03 独立复核/弃权 → P04 绑定事实与知识写稿）
+  - `fact_extractor.py` + `linter.py` + `planner.py` + `verify.py`：纯离线运动学/声学物理量提取、Pre-TTS 强门禁预检、配音时间轴预求解与成片审计
+  - `eval_harness.py`（配合 `eval/datasets/v1/`）：冻结内容寻址基准集与 AC-03/06/07/08 门禁评测
   - `llm.py`：Claude 多模态结构化输出封装
   - `segment.py`：分批抽帧时间轴标注与回合合并规则 `merge_rounds`
   - `tts.py`：中文配音（优先本地 Apple Silicon MLX `Qwen3-TTS-12Hz-1.7B-CustomVoice`，短句分段合成防漂移与吞尾字；备用 `edge-tts`）

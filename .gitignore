@@ -10,5 +10,9 @@ cache/
 output/
 work/
 
-# 系统文件
+# 系统与本地工具临时目录
 .DS_Store
+.playwright-cli/
+.env
+.env.*
+!.env.example

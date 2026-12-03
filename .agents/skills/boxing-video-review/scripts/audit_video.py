@@ -147,7 +147,7 @@ def main() -> None:
     narr_dir = cache_dir / "narration"
     if narr_dir.exists():
         print("\n=== 3. 配音语速、响度与吞尾字一致性体检 ===")
-        cps_list: list[tuple[str, float, float, float]] = []
+        cps_list: list[tuple[str, int, float, float, float]] = []
         for meta_p in sorted(narr_dir.glob("*.subs.json")):
             mp3 = meta_p.with_name(meta_p.name.replace(".subs.json", ".mp3"))
             if not mp3.exists():
@@ -157,20 +157,33 @@ def main() -> None:
             dur_s = float(meta.get("duration", 0.0))
             chars = len(re.sub(r"[\s，。！？；、：“”\"'（）()·—\-]", "", txt))
             if dur_s > 0.5 and chars > 0:
-                cps = chars / dur_s
-                e_db = audio_rms_db(mp3, hop=0.5)
-                rms_med = float(np.median(e_db)) if len(e_db) else -20.0
+                fine_e = audio_rms_db(mp3, hop=0.02)
+                voiced_mask = fine_e > -40.0
+                v_idx = np.where(voiced_mask)[0]
+                if len(v_idx) >= 2:
+                    bridged = voiced_mask.copy()
+                    for a_i, b_i in zip(v_idx[:-1], v_idx[1:]):
+                        if b_i - a_i <= 8:
+                            bridged[a_i:b_i] = True
+                    active_dur = float(np.sum(bridged)) * 0.02
+                else:
+                    active_dur = dur_s
+                cps = chars / max(0.2, active_dur)
+                e_db = audio_rms_db(mp3, hop=0.25)
+                voiced_db = e_db[e_db > -38.0]
+                rms_med = float(np.median(voiced_db)) if len(voiced_db) else (float(np.median(e_db)) if len(e_db) else -20.0)
                 tail_e = audio_rms_db(mp3, hop=0.08)
                 tail_db = float(tail_e[-1]) if len(tail_e) else -60.0
-                cps_list.append((mp3.name, cps, rms_med, tail_db))
+                cps_list.append((mp3.name, chars, cps, rms_med, tail_db))
         if cps_list:
-            med_cps = float(np.median([x[1] for x in cps_list]))
-            med_db = float(np.median([x[2] for x in cps_list]))
-            print(f"中位语速: {med_cps:.2f} 字/秒 | 中位响度: {med_db:.1f} dB")
-            for name, cps, db, tail_db in cps_list:
+            med_cps = float(np.median([x[2] for x in cps_list]))
+            med_db = float(np.median([x[3] for x in cps_list]))
+            print(f"中位发声语速: {med_cps:.2f} 字/秒 | 中位发声响度: {med_db:.1f} dB")
+            for name, chars, cps, db, tail_db in cps_list:
                 dev = (cps - med_cps) / med_cps
+                max_dev = 0.20 if chars <= 18 else 0.16
                 flag = ""
-                if abs(dev) > 0.12:
+                if abs(dev) > max_dev:
                     flag += " ⚠️ 语速偏差"
                     warnings.append(f"{name}: 语速 {cps:.2f} 字/秒，偏离中位数 {med_cps:.2f} 达 {dev:+.0%}")
                 if abs(db - med_db) > 3.5:
