@@ -937,3 +937,23 @@ def test_merge_then_rank_pipeline() -> None:
         candidate.candidate_id for candidate in merged if not candidate.replay_suspected
     }
     assert all(not item.merged.replay_suspected for item in selected)
+
+
+def test_rank_temporal_spread_prevents_early_round_clustering() -> None:
+    """长回合启用 temporal_spread_ms 后，同分候选应分散到回合前/中/后段而非挤在开头。"""
+    c_early_1 = _merged("cand-01", 10_000, 14_000, ("punch", "footwork", "distance"))
+    c_early_2 = _merged("cand-02", 16_000, 19_000, ("defense", "punch"))
+    c_early_3 = _merged("cand-03", 22_000, 25_000, ("punch", "defense"))
+    c_mid = _merged("cand-04", 90_000, 93_000, ("punch", "defense"))
+    c_late = _merged("cand-05", 160_000, 163_000, ("punch", "defense"))
+
+    spread = rank_and_select_candidates(
+        [c_early_1, c_early_2, c_early_3, c_mid, c_late],
+        max_clips=3,
+        temporal_spread_ms=35_000,
+    )
+    chosen_ids = {item.candidate_id for item in spread}
+    assert "cand-01" in chosen_ids
+    assert "cand-04" in chosen_ids
+    assert "cand-05" in chosen_ids
+    assert "cand-03" not in chosen_ids, "紧邻前段的 cand-03 不应挤掉中后段候选"

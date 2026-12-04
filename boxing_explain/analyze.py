@@ -42,7 +42,9 @@ from .evidence import (
     extract_evidence_manifest,
     probe_video_timeline,
 )
+from .fact_extractor import measure_spans_physics
 from .knowledge import (
+    CONCRETE_PUNCH_CODES,
     CandidateDraft,
     KnowledgeEntry,
     ObservationResult,
@@ -69,6 +71,7 @@ from .schemas import (
     ZoomSpec,
 )
 from .verify import detect_scene_cuts
+from .quality import beat_evidence_issues
 from .vision_adapter import (
     BudgetExceededError,
     BudgetLedger,
@@ -80,7 +83,9 @@ from .vision_adapter import (
 )
 
 AGENTIC_SCHEMA_VERSION = "1.0"
+_SETUP_ALIAS_BASE = 800  # 复看后保留的初始 8fps 前置铺垫帧别名从 F801 开始，避免与复看帧冲突
 _PANO_ALIAS_BASE = 900  # 复看时全景定位帧的请求别名从 F901 开始，避免与局部帧别名冲突
+_PUNCH_ACTION_CODES = CONCRETE_PUNCH_CODES | {"punch_unspecified"}
 
 
 class FineMomentSpec(BaseModel):
@@ -119,6 +124,11 @@ class AnnotationSpec(BaseModel):
         default_factory=list,
         description="对照 0.1-0.9 坐标标尺图给出的 1-2 个精准定格视觉标注",
     )
+
+
+class ScriptGroundingReview(BaseModel):
+    supported: bool = Field(description="所有分拍及标题/因果措辞均由对应播放区间的图像支持时才为 true")
+    reason: str = Field(description="不支持时指出具体分拍、缺失动作、遮挡或不可见脚部")
 
 
 _COARSE_SYSTEM = """你是面向业余拳击爱好者的资深拳击教练与战术拉片师。
@@ -190,6 +200,7 @@ _P02_SYSTEM = """根据全景/局部帧和源时间表描述实际可见的动�
 只使用给定术语枚举（boxing-taxonomy@1）；不能确定拳种时用 punch_unspecified。
 actor 只能使用本镜头标记（boxer_A / boxer_B / referee / unknown），不能从屏幕左右推断前后手。
 每个事实必须附本次输入里真实存在的 F 别名和源时间区间（毫秒）。
+涉及撤步、脚位或侧移时填写 feet_visible；原机位看不到脚也必须标 not_visible，不能靠上身位移猜脚法。
 把动作事实、不可观察的信息与解释分开；遮挡时标 uncertain；看不清时不得以 supported 断言具体拳种。
 如果缺少关键证据，仅提出一次可执行的复看建议（区间、FPS、原因枚举），不要自行执行。
 禁止假造证据，禁止把解说文字当成视觉事实。
@@ -198,12 +209,18 @@ actor 只能使用本镜头标记（boxer_A / boxer_B / referee / unknown），�
 _P03_SYSTEM = """逐条检查候选事实是否受到输入图像与源时间表支持。
 不要因为上一轮模型声称某动作就认为它真实发生。
 每条输出 supported / contradicted / insufficient，给出合法 F 别名与简短理由。
+复核 feet_visible：必须从全景确认双方脚部完整；未确认填 unknown。
+反击必须看见双方动作的先后与完整出收拳；伸臂格挡不等于刺拳；不能根据俯身结果倒推假动作。
 看不清则 insufficient；不补写新事实；不判断看不到的接触、伤害或动机。
 只输出符合 JSON Schema 的单个 JSON 对象。"""
 
 _P04_SYSTEM = """使用已通过视觉复核的事实列表和给定的专业知识条目，
 用中文写适合拳击初学者观察的简明教学说明。
 每条具体视频事实必须绑定 fact_id；理论知识附 knowledge_id；只能用给定列表里存在的 ID。
+每个 beat 必填 fact_ids，实际播放起止必须覆盖所引用事实全过程（含收拳），不能引用窗口外的反击。
+反击/因果拍填写 claim_kind=counter/causal，并引用有先后顺序的前因、后果；没有起因证据就删除因果措辞。
+讲具体步法必须双方脚部完整可见，feet_visible=visible；近景看不到脚时改讲可见的手部动作。
+step 台词控制在 4-12 字，只讲单一动作，定格不超过 2.5 秒。通用总结移到片尾，禁止长篇说教配静帧。
 如果无法判断某技术细节，明确写出限制，不用常识补全画面。
 不要新增未提供的时间戳或动作；禁止编造引用。
 分拍台词尽量简炼、口语化，避免多音字（“扎/霰弹/虚晃”）与感叹号。
@@ -644,6 +661,11 @@ class _CandidateWork:
     limitations: list[str] = field(default_factory=list)
     abstain_reason: str = ""
     frame_refs: list[_FrameRef] = field(default_factory=list)
+    initial_observation: ObservationResult | None = None
+    initial_manifest: EvidenceManifest | None = None
+    initial_frame_refs: list[_FrameRef] = field(default_factory=list)
+    initial_start_ms: int = 0
+    initial_end_ms: int = 0
 
     @property
     def images(self) -> list[ImageInput]:
@@ -1022,6 +1044,10 @@ def _inspect_candidate(
     work.validation_errors = validate_observation_against_manifest(
         work.observation, insp_start, insp_end, work.alias_to_ms
     )
+    work.initial_manifest = initial_manifest
+    work.initial_frame_refs = list(initial_refs)
+    work.initial_observation = work.observation
+    work.initial_start_ms, work.initial_end_ms = insp_start, insp_end
 
     while work.reobserve_count < max_reobserve and ledger.remaining_calls >= 2:
         reason = _need_reobserve(work)
@@ -1099,79 +1125,206 @@ def _inspect_candidate(
     return work
 
 
-def _verify_candidate(
+def _format_verify_fact_lines(
+    facts: list[ObservedFact],
     *,
-    work: _CandidateWork,
-    manifests_dir: Path,
+    video: Path | None,
+    time_offset: float,
+) -> str:
+    """格式化 P03 待核查事实，并为出拳类事实附加离线实测运动学/声学物理提示（防顶架误判为刺拳/重拳）。"""
+    physics_map = {}
+    if video is not None:
+        punch_spans = [
+            (f.fact_id, f.start_ms / 1000.0, f.end_ms / 1000.0)
+            for f in facts
+            if f.action in _PUNCH_ACTION_CODES and f.end_ms > f.start_ms
+        ]
+        if punch_spans:
+            physics_map = measure_spans_physics(video, punch_spans, time_offset=time_offset)
+
+    lines: list[str] = []
+    for f in facts:
+        base = (
+            f"- {f.fact_id} | {f.action} | {f.start_ms}..{f.end_ms}ms | "
+            f"visibility={f.visibility} certainty={f.certainty} | 帧={','.join(f.evidence_aliases)} | "
+            f"{f.description}"
+        )
+        pf = physics_map.get(f.fact_id)
+        if pf is not None:
+            dwell_hint = (
+                "；触点驻留>=200ms且击打声弱，疑似伸臂顶架/推挡而非实击刺拳或重拳"
+                if pf.contact_dwell_ms >= 200 and pf.impact_transient_db < 5.5
+                else ""
+            )
+            base += (
+                f" [物理实测: speed={pf.peak_motion_speed:.1f}, dwell={pf.contact_dwell_ms}ms, "
+                f"impact={pf.impact_transient_db:+.1f}dB → 建议 {pf.suggested_power_level}{dwell_hint}]"
+            )
+        lines.append(base)
+    return "\n".join(lines)
+
+
+def _run_verify_pass(
+    *,
+    candidate_id: str,
+    facts: list[ObservedFact],
+    frame_refs: list[_FrameRef],
+    manifest: EvidenceManifest,
     verifier_model: StructuredVisionModel,
     fighters: list[Fighter],
+    video: Path | None,
+    time_offset: float,
+    tag_suffix: str,
     log: Callable[[str], None],
-) -> _CandidateWork:
-    """P03：独立视觉证据复核 + 弃权门禁；只保留 verdict == supported 的事实。"""
-    assert work.manifest is not None
-    valid_aliases = set(work.alias_to_ms)
-    facts = [
-        f
-        for f in work.observation.facts
-        if all(alias in valid_aliases for alias in f.evidence_aliases)
+) -> tuple[list[ObservedFact], str]:
+    valid_aliases = {
+        ref.image.alias for ref in frame_refs if ref.image.source_ms is not None
+    }
+    eligible = [
+        f for f in facts if all(alias in valid_aliases for alias in f.evidence_aliases)
     ]
-    if not facts:
-        work.supported_facts = []
-        work.abstain_reason = "NO_VALID_FACTS"
-        return work
+    if not eligible:
+        return [], "NO_VALID_FACTS"
 
-    images = work.images
-    fact_lines = "\n".join(
-        f"- {f.fact_id} | {f.action} | {f.start_ms}..{f.end_ms}ms | "
-        f"visibility={f.visibility} certainty={f.certainty} | 帧={','.join(f.evidence_aliases)} | "
-        f"{f.description}"
-        for f in facts
-    )
+    fact_lines = _format_verify_fact_lines(eligible, video=video, time_offset=time_offset)
     user_text = (
-        f"候选片段：{work.candidate.candidate_id}\n"
+        f"候选片段：{candidate_id}\n"
         f"选手外观参考：\n{_format_fighters(fighters)}\n"
-        f"待核查事实（逐条给出 verdict；可用帧仅为上表与下方时间表里的 F 别名）：\n{fact_lines}\n"
+        f"待核查事实（逐条给出 verdict；可用帧仅为上表与下方时间表里的 F 别名；"
+        f"若附有 [物理实测]，请结合 dwell 驻留时长防止把伸臂顶架误判为实击出拳）：\n{fact_lines}\n"
         "只用本次输入图像判断；看不清 → insufficient；不得补写新事实。"
     )
     req = VisionRequest(
-        request_id=f"p03-{work.candidate.candidate_id}",
+        request_id=f"p03-{candidate_id}-{tag_suffix}" if tag_suffix else f"p03-{candidate_id}",
         stage="P03_verify",
         system_prompt=_P03_SYSTEM,
         user_text=user_text,
-        images=images,
-        manifest_id=work.manifest.manifest_id,
+        images=[ref.image for ref in frame_refs],
+        manifest_id=manifest.manifest_id,
         max_output_tokens=2048,
         effort="high",
     )
     try:
         parsed = verifier_model.analyze_structured(req, VerificationResult).parsed
     except BudgetExceededError as exc:
-        work.supported_facts = []
-        work.abstain_reason = f"BUDGET_EXHAUSTED:{exc}"
-        log(f"  [P03] 复核预算耗尽 → abstain（{work.candidate.candidate_id}）")
-        return work
+        log(f"  [P03] 复核预算耗尽 → abstain（{candidate_id}）")
+        return [], f"BUDGET_EXHAUSTED:{exc}"
     except VisionError as exc:
-        work.supported_facts = []
-        work.abstain_reason = f"VERIFY_FAILED:{exc}"
-        log(f"  [P03] 复核输出不合法 → abstain（{work.candidate.candidate_id}）：{exc}")
-        return work
+        log(f"  [P03] 复核输出不合法 → abstain（{candidate_id}）：{exc}")
+        return [], f"VERIFY_FAILED:{exc}"
 
     verdicts = {item.fact_id: item for item in parsed.items}
     supported: list[ObservedFact] = []
-    for fact in facts:
+    for fact in eligible:
         item = verdicts.get(fact.fact_id)
         if item is None or item.verdict != "supported":
             continue
         if item.evidence_aliases and any(a not in valid_aliases for a in item.evidence_aliases):
-            continue  # 引用了不存在的帧 → 视为不可信
-        supported.append(fact)
-    work.supported_facts = supported
-    if not supported:
-        work.abstain_reason = "ABSTAIN_NO_SUPPORTED_FACT"
+            continue
+        supported.append(fact.model_copy(update={"feet_visible": item.feet_visible}))
+    return supported, ""
+
+
+def _verify_candidate(
+    *,
+    work: _CandidateWork,
+    manifests_dir: Path,
+    verifier_model: StructuredVisionModel,
+    fighters: list[Fighter],
+    video: Path | None = None,
+    time_offset: float = 0.0,
+    log: Callable[[str], None],
+) -> _CandidateWork:
+    """P03：独立视觉证据复核 + 弃权门禁；只保留 verdict == supported 的事实。
+
+    若经过窄窗高帧率复看，会对主复看窗内事实用高帧率清单复核，同时把初始 8fps 观察中
+    落在复看窗之外的前置铺垫事实保留并对初始清单独立复核，避免前置铺垫被误判 insufficient。
+    """
+    assert work.manifest is not None
+    supported, err_reason = _run_verify_pass(
+        candidate_id=work.candidate.candidate_id,
+        facts=work.observation.facts,
+        frame_refs=work.frame_refs,
+        manifest=work.manifest,
+        verifier_model=verifier_model,
+        fighters=fighters,
+        video=video,
+        time_offset=time_offset,
+        tag_suffix="",
+        log=log,
+    )
+
+    # 窄窗复看时，保留并核查初始 8fps 观察中落在复看窗之外的前置/收尾铺垫事实
+    if (
+        work.reobserve_count > 0
+        and work.initial_observation is not None
+        and work.initial_manifest is not None
+        and work.initial_frame_refs
+        and not err_reason.startswith("BUDGET_EXHAUSTED")
+    ):
+        setup_facts = [
+            f
+            for f in work.initial_observation.facts
+            if f.end_ms < work.start_ms - 100 or f.start_ms > work.end_ms + 100
+        ]
+        if setup_facts:
+            setup_supported, _ = _run_verify_pass(
+                candidate_id=work.candidate.candidate_id,
+                facts=setup_facts,
+                frame_refs=work.initial_frame_refs,
+                manifest=work.initial_manifest,
+                verifier_model=verifier_model,
+                fighters=fighters,
+                video=video,
+                time_offset=time_offset,
+                tag_suffix="setup",
+                log=log,
+            )
+            if setup_supported:
+                existing_aliases = {ref.image.alias for ref in work.frame_refs}
+                init_by_alias = {ref.image.alias: ref for ref in work.initial_frame_refs}
+                remapped_alias: dict[str, str] = {}
+                next_num = _SETUP_ALIAS_BASE
+                for f in setup_supported:
+                    new_aliases: list[str] = []
+                    for a in f.evidence_aliases:
+                        if a not in remapped_alias:
+                            orig_ref = init_by_alias.get(a)
+                            if orig_ref is None:
+                                continue
+                            while f"F{next_num:03d}" in existing_aliases:
+                                next_num += 1
+                            disp = f"F{next_num:03d}"
+                            next_num += 1
+                            existing_aliases.add(disp)
+                            remapped_alias[a] = disp
+                            work.frame_refs.append(
+                                _FrameRef(
+                                    image=orig_ref.image.model_copy(update={"alias": disp}),
+                                    manifest=orig_ref.manifest,
+                                    native_alias=orig_ref.native_alias,
+                                )
+                            )
+                        new_aliases.append(remapped_alias[a])
+                    if new_aliases:
+                        supported.append(f.model_copy(update={"evidence_aliases": new_aliases}))
+
+    # 去重并按源时间排序
+    deduped: list[ObservedFact] = []
+    seen_keys: set[tuple[str, int, int]] = set()
+    for f in sorted(supported, key=lambda item: (item.start_ms, item.end_ms, item.fact_id)):
+        k = (f.fact_id, f.start_ms, f.end_ms)
+        if k not in seen_keys:
+            seen_keys.add(k)
+            deduped.append(f)
+
+    work.supported_facts = deduped
+    if not deduped:
+        work.abstain_reason = err_reason or "ABSTAIN_NO_SUPPORTED_FACT"
     log(
-        f"  [P03] {work.candidate.candidate_id}：{len(facts)} 条事实 → "
-        f"{len(supported)} 条 supported"
-        + ("（abstain）" if not supported else "")
+        f"  [P03] {work.candidate.candidate_id}：{len(work.observation.facts)} 条主事实 → "
+        f"{len(deduped)} 条 supported"
+        + ("（abstain）" if not deduped else "")
     )
     return work
 
@@ -1202,7 +1355,7 @@ def _facts_text(facts: list[ObservedFact]) -> str:
     return "\n".join(
         f"- {f.fact_id} | {f.action}（{_ACTION_ZH.get(f.action, f.action)}）| "
         f"{_fmt_ms(f.start_ms)}–{_fmt_ms(f.end_ms)} | "
-        f"actor={f.actor_label} hand={f.hand} visibility={f.visibility} | "
+        f"actor={f.actor_label} hand={f.hand} visibility={f.visibility} feet_visible={f.feet_visible} | "
         f"帧={','.join(f.evidence_aliases)} | {f.description}"
         for f in facts
     )
@@ -1212,7 +1365,7 @@ def _fallback_moment_spec(
     work: _CandidateWork, entries: list[KnowledgeEntry]
 ) -> ConstrainedMomentSpec:
     """P04 预算耗尽时的确定性中文兜底（绝不编造未复核事实）。"""
-    facts = work.supported_facts
+    facts = work.supported_facts[:1]
     actions = [f.action for f in facts]
     action_zh = "、".join(dict.fromkeys(_ACTION_ZH.get(a, a) for a in actions)) or "可见动作"
     start_ms = min(f.start_ms for f in facts)
@@ -1228,12 +1381,16 @@ def _fallback_moment_spec(
             mode="slow",
             start=start_ms / 1000.0,
             end=max(start_ms / 1000.0 + 0.2, end_ms / 1000.0),
-            text=f"慢看这段{action_zh}。",
+            text="慢看这段可见动作。",
+            fact_ids=[f.fact_id for f in facts],
+            feet_visible="visible" if all(f.feet_visible == "visible" for f in facts) else "unknown",
         ),
         MomentBeat(
             mode="freeze",
             start=key_ms / 1000.0,
-            text=f"定格确认{action_zh}的收尾位置。",
+            text="定格观察当前姿态。",
+            fact_ids=[facts[-1].fact_id],
+            feet_visible=facts[-1].feet_visible,
             show_teaching_point=True,
         ),
     ]
@@ -1285,10 +1442,41 @@ def _ask_moment_spec(
         effort="high",
     )
     try:
-        return vision_model.analyze_structured(req, ConstrainedMomentSpec).parsed
-    except (BudgetExceededError, VisionError) as exc:
+        spec = vision_model.analyze_structured(req, ConstrainedMomentSpec).parsed
+        fact_dicts = [f.model_dump(mode="json") for f in facts]
+        issues = [it for i, b in enumerate(spec.beats, 1)
+                  for it in beat_evidence_issues(b, fact_dicts, f"beat[{i}]", strict=True)
+                  if it.severity == "error"]
+        if any(fid not in {f.fact_id for f in facts} for fid in spec.referenced_fact_ids):
+            raise ValueError("P04 引用了未复核的事实 ID")
+        if issues:
+            raise ValueError("; ".join(it.message for it in issues))
+        return spec
+    except (BudgetExceededError, VisionError, ValueError) as exc:
         log(f"  [P04] 精讲生成不可用 → 确定性兜底模板（{work.candidate.candidate_id}）：{exc}")
         return _fallback_moment_spec(work, entries)
+
+
+def _review_moment_script(spec: ConstrainedMomentSpec, work: _CandidateWork,
+                          verifier: StructuredVisionModel, log: Callable[[str], None]) -> bool:
+    """写稿后复核，防止合法 fact_id 被扩写成画面未展示的动作。"""
+    try:
+        result = verifier.analyze_structured(VisionRequest(
+            request_id=f"p04-review-{work.candidate.candidate_id}", stage="P04_script_verify",
+            system_prompt=("独立审查最终中文脚本与每拍播放时间范围内的图像。不能因为 fact_id 合法就支持台词。"
+                           "逐拍核对执行方、左右手、出收拳、反击先后、假动作是否发生在俯身之前，"
+                           "脚部在最终裁剪后是否完整。任何确定性断言缺证据或看不清均 supported=false，"
+                           "reason 指明分拍；标题、setup_cause 同样不可脑补。"),
+            user_text=f"已复核事实：\n{_facts_text(work.supported_facts)}\n待审脚本：\n{spec.model_dump_json()}",
+            images=work.images, manifest_id=work.manifest.manifest_id if work.manifest else None,
+            max_output_tokens=1024, effort="high",
+        ), ScriptGroundingReview).parsed
+        if not result.supported:
+            log(f"  [P04] 写稿复核未通过，弃用候选：{result.reason}")
+        return result.supported
+    except VisionError as exc:
+        log(f"  [P04] 写稿复核不可用，弃用候选：{exc}")
+        return False
 
 
 def _ask_ruler_annotations(
@@ -1531,6 +1719,7 @@ def _analyze_round_agentic(
         merged,
         max_clips=min(8, max(max_clips * 2, 4)),
         suppress_iou=0.3,
+        temporal_spread_ms=35_000,
     )
     log(f"  [P01] {window_count} 个窗口 → {len(drafts)} 草稿 → {len(merged)} 合并 → {len(screened)} 初筛候选")
 
@@ -1573,6 +1762,8 @@ def _analyze_round_agentic(
             manifests_dir=manifests_dir,
             verifier_model=verifier,
             fighters=fighters,
+            video=video,
+            time_offset=time_offset,
             log=log,
         )
 
@@ -1588,6 +1779,7 @@ def _analyze_round_agentic(
         max_clips=max_clips,
         suppress_iou=0.3,
         signals=signals,
+        temporal_spread_ms=35_000,
     )
     by_id = {work.candidate.candidate_id: work for work in works}
     final_works = [by_id[sc.candidate_id] for sc in final_selection if sc.candidate_id in by_id]
@@ -1599,6 +1791,8 @@ def _analyze_round_agentic(
 
     # ---- P04 教学生成（只用已复核事实 + 静态知识库）
     moments: list[Moment] = []
+    accepted_works: list[_CandidateWork] = []
+    script_rejections: list[str] = []
     ruler_dir = round_cache_dir / "frames" / "rulers"
     for work in final_works:
         entries = _knowledge_for(work)
@@ -1610,6 +1804,11 @@ def _analyze_round_agentic(
             fighters=fighters,
             log=log,
         )
+        if not _review_moment_script(spec, work, verifier, log):
+            work.limitations.append("P04_SCRIPT_UNVERIFIED")
+            script_rejections.append(work.candidate.candidate_id)
+            continue
+        accepted_works.append(work)
         knowledge_ids = [
             kid for kid in spec.referenced_knowledge_ids if get_knowledge_by_id(kid) is not None
         ]
@@ -1633,8 +1832,14 @@ def _analyze_round_agentic(
                         fighters=fighters,
                         time_offset=time_offset,
                     )
-        start_s = max(round_obj.start, min(work.start_ms / 1000.0, round_obj.end - 0.4))
-        end_s = min(round_obj.end, max(work.end_ms / 1000.0, start_s + 0.4))
+        span_start_ms = min(
+            [work.start_ms, *(f.start_ms for f in work.supported_facts)]
+        )
+        span_end_ms = max(
+            [work.end_ms, *(f.end_ms for f in work.supported_facts)]
+        )
+        start_s = max(round_obj.start, min(span_start_ms / 1000.0, round_obj.end - 0.4))
+        end_s = min(round_obj.end, max(span_end_ms / 1000.0, start_s + 0.4))
         narration = "".join(b.text for b in spec.beats)
         moments.append(
             Moment(
@@ -1665,7 +1870,7 @@ def _analyze_round_agentic(
 
     script = _ask_round_script(
         round_obj=round_obj,
-        works=final_works,
+        works=accepted_works,
         moments=moments,
         cues=cues,
         context_path=context_path,
@@ -1677,7 +1882,7 @@ def _analyze_round_agentic(
     fact_actions = list(
         dict.fromkeys(
             _ACTION_ZH.get(f.action, f.action)
-            for work in final_works
+            for work in accepted_works
             for f in work.supported_facts
         )
     )
@@ -1728,6 +1933,7 @@ def _analyze_round_agentic(
         "abstain_reasons": {w.candidate.candidate_id: w.abstain_reason for w in abstained},
         "supported_facts_total": sum(len(w.supported_facts) for w in works),
         "final_moments": len(moments),
+        "script_rejected_candidates": script_rejections,
         "mode": "agentic",
         "ledger": ledger.model_dump(),
     }

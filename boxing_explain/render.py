@@ -12,13 +12,17 @@
 from __future__ import annotations
 
 import shutil
+import json
 import subprocess
 from pathlib import Path
 from typing import Callable
 
-from .evidence import EditMap, EditMapSegment, save_edit_map
+from .evidence import EditMap, EditMapSegment, save_edit_map, sha256_file
+from .artifacts import model_fingerprint, render_work_dir
 from .media import duration, run
 from .planner import BEAT_END_PAD, BEAT_GAP, MIN_BEAT_SPEED, plan_beat_timing as _plan_beat_timing
+from .planner import beat_timing_fix
+from .quality import MAX_HOLD_RATIO
 from .render_legacy import (
     MAX_SPEED,
     MIN_FREEZE,
@@ -418,6 +422,15 @@ def _render_moment_beats(
     """
     if len(beat_clips) != len(moment.beats):
         raise ValueError(f"beat_clips 数量 ({len(beat_clips)}) 与 moment.beats ({len(moment.beats)}) 不一致")
+    for j, (beat, clip) in enumerate(zip(moment.beats, beat_clips), 1):
+        fix = beat_timing_fix(beat, clip.duration, key=f"moment_{idx:02d}_b{j:02d}", is_last=j == len(moment.beats))
+        if fix:
+            raise RuntimeError(f"{fix.key}: {fix.message}（{fix.hold_duration:.2f}s > {fix.max_hold_duration}s）")
+    timings = [_plan_beat_timing(b, c.duration, is_last=j == len(moment.beats))
+               for j, (b, c) in enumerate(zip(moment.beats, beat_clips), 1)]
+    total = sum(t["total_dur"] for t in timings)
+    if total >= 8 and sum(t["hold_dur"] for t in timings) / total > MAX_HOLD_RATIO:
+        raise RuntimeError(f"精讲 {idx} 定格占比过高，请缩短台词或使用有证据的连续慢放")
 
     orig_min_t = max(round_start, min([moment.start, *(b.start for b in moment.beats)]) - 0.45)
     orig_max_t = min(round_end, max([moment.end, *(b.end or b.start for b in moment.beats)]) + 0.65)
@@ -722,6 +735,8 @@ def _resolve_clip(
     force_tts: bool,
 ) -> NarrationClip:
     if manifest is not None and not force_tts and key in manifest.items:
+        if manifest.items[key].text != text:
+            raise RuntimeError(f"配音 {key} 文本已过期，请重跑 tts/plan")
         clip = manifest_item_to_clip(manifest.items[key], round_dir)
         if clip.audio_path.exists():
             return clip
@@ -766,8 +781,9 @@ def render_round(
         raise RuntimeError("没有启用的片段可供渲染")
 
     narr_dir = round_dir / "narration"
-    parts_dir = round_dir / "parts"
-    tmp_dir = round_dir / "render_tmp"
+    work_dir = render_work_dir(round_dir, layout)
+    parts_dir = work_dir / "parts"
+    tmp_dir = work_dir / "render_tmp"
     narr_dir.mkdir(parents=True, exist_ok=True)
     if parts_dir.exists():
         shutil.rmtree(parts_dir)
@@ -998,7 +1014,8 @@ def render_round(
         "\n".join(f"file '{p.resolve().as_posix()}'" for p in parts) + "\n",
         encoding="utf-8",
     )
-    final_video = out_video or (round_dir / f"round_{analysis.number:02d}.mp4")
+    suffix = "_vertical" if layout == "vertical" else ""
+    final_video = out_video or (round_dir / f"round_{analysis.number:02d}{suffix}.mp4")
     final_video.parent.mkdir(parents=True, exist_ok=True)
     log(f"⑤ 拼接成片 → {final_video}")
     run([
@@ -1016,6 +1033,11 @@ def render_round(
             total_output_ms=total_output_ms,
             segments=edit_segments,
         )
-        save_edit_map(edit_map, round_dir / "edit_map.json")
+        save_edit_map(edit_map, work_dir / "edit_map.json")
         log(f"⑥ edit_map.json 已写入（{len(edit_segments)} 段 / 成品 {total_output_ms} ms）")
+    (work_dir / "render_manifest.json").write_text(json.dumps({
+        "layout": layout, "video_path": str(final_video.resolve()),
+        "video_sha256": sha256_file(final_video), "analysis_sha256": model_fingerprint(analysis),
+        "parts": {p.name: sha256_file(p) for p in parts},
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
     return final_video

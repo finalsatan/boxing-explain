@@ -132,6 +132,13 @@ class MomentBeat(BaseModel):
         description="仅 step 模式生效：推进到触点帧的播放倍速（默认 0.60x 干脆利落，到位即冻住）",
     )
     text: str = Field(description="该节拍精确同步的中文口语解说词（step 模式建议 4-12 字极短动作词）")
+    fact_ids: list[str] = Field(default_factory=list, description="本拍实际展示的已复核事实 ID；不能仅在整段引用")
+    claim_kind: Literal["observation", "counter", "causal", "theory"] = Field(
+        default="observation", description="counter/causal 必须同时展示前因和后果；theory 必须明确是通用练习建议"
+    )
+    feet_visible: Literal["visible", "not_visible", "unknown"] = Field(
+        default="unknown", description="最终构图能否完整看到双方脚部；讲具体步法必须 visible"
+    )
     show_teaching_point: bool = Field(
         default=False,
         description="是否在该节拍显示金色教学要点横幅（通常设在最后一条 freeze 总结拍）",
@@ -357,6 +364,14 @@ class OverflowFixRequest(BaseModel):
     suggested_max_chars: int
 
 
+class BeatTimingFix(BaseModel):
+    key: str
+    hold_duration: float
+    max_hold_duration: float
+    suggested_max_chars: int
+    message: str
+
+
 class TimelinePlan(BaseModel):
     schema_version: str = "1.0"
     round_number: int
@@ -365,10 +380,16 @@ class TimelinePlan(BaseModel):
     moments: list[MomentPlan] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     overflow_fixes: list[OverflowFixRequest] = Field(default_factory=list)
+    timing_fixes: list[BeatTimingFix] = Field(default_factory=list)
+    blocking_errors: list[str] = Field(default_factory=list)
+
+    @property
+    def renderable(self) -> bool:
+        return not (self.overflow_fixes or self.timing_fixes or self.blocking_errors)
 
     @property
     def ok(self) -> bool:
-        return not self.overflow_fixes and not self.warnings
+        return self.renderable and not self.warnings
 
 
 # ---------- Pre-TTS Linter & Automated Audit 协议 ----------
@@ -398,12 +419,17 @@ class AuditReport(BaseModel):
     edit_map_path: Optional[str] = Field(
         default=None, description="本次成片对应的 edit_map.json 路径（源毫秒↔成品毫秒映射）"
     )
+    video_sha256: str = ""
+    analysis_sha256: str = ""
+
+    @property
+    def automated_passed(self) -> bool:
+        return not self.warnings and not any(i.severity == "error" for i in self.lint_issues)
 
     @property
     def passed(self) -> bool:
         return (
-            not self.warnings
-            and not any(i.severity == "error" for i in self.lint_issues)
+            self.automated_passed
             and not self.needs_human_listen
             and not self.needs_human_visual
         )

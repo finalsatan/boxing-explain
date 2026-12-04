@@ -60,7 +60,8 @@ def resolve_paths(argv: list[str]) -> tuple[Path, Path, Path]:
         slug = argv[1].removeprefix("fights/").strip("/")
         rnum = int(argv[2])
         rtag = f"round_{rnum:02d}"
-        video = Path("output") / slug / f"{rtag}.mp4"
+        suffix = "_vertical" if "--vertical" in argv else ""
+        video = Path("output") / slug / f"{rtag}{suffix}.mp4"
         cache_dir = Path("cache") / slug / rtag
         analysis_p = Path("fights") / slug / "rounds" / rtag / "analysis.json"
         return video, cache_dir, analysis_p
@@ -106,14 +107,30 @@ def main() -> None:
             sv = next((s for s in s_info["streams"] if s["codec_type"] == "video"), {})
             print(f"源素材: {src.name} -> {sv.get('width')}x{sv.get('height')} @ {sv.get('r_frame_rate')}")
 
-    parts_dir = cache_dir / "parts"
-    audit_dir = cache_dir / "audit_frames"
+    sys.path.insert(0, str(Path.cwd()))
+    from boxing_explain.artifacts import render_work_dir
+    from boxing_explain.quality import MAX_CPS_DEVIATION
+    layout = "vertical" if v_stream.get("height", 0) > v_stream.get("width", 0) else "landscape"
+    work_dir = render_work_dir(cache_dir, layout)
+    parts_dir = work_dir / "parts"
+    audit_dir = work_dir / "audit_frames"
     audit_dir.mkdir(parents=True, exist_ok=True)
     for old in audit_dir.glob("*.jpg"):
         old.unlink()
 
     print("\n=== 2. 分段结构、音轨分布与审核帧抽取 ===")
     parts = sorted(parts_dir.glob("*.mp4")) if parts_dir.exists() else []
+    from boxing_explain.artifacts import model_fingerprint
+    from boxing_explain.evidence import sha256_file
+    from boxing_explain.schemas import RoundAnalysis
+    record_path = work_dir / "render_manifest.json"
+    record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.exists() else {}
+    current_analysis = RoundAnalysis.model_validate_json(analysis_p.read_text(encoding="utf-8")) if analysis_p.exists() else None
+    if (record.get("video_sha256") != sha256_file(video)
+            or record.get("analysis_sha256") != (model_fingerprint(current_analysis) if current_analysis else "")
+            or record.get("parts") != {p.name: sha256_file(p) for p in parts}):
+        warnings.append("分段未通过成片/脚本指纹校验，跳过分段抽帧及 Sync Sheet")
+        parts = []
     cursor = 0.0
     for idx, pt in enumerate(parts, 1):
         p_info = ffprobe_json(pt)
@@ -181,7 +198,7 @@ def main() -> None:
             print(f"中位发声语速: {med_cps:.2f} 字/秒 | 中位发声响度: {med_db:.1f} dB")
             for name, chars, cps, db, tail_db in cps_list:
                 dev = (cps - med_cps) / med_cps
-                max_dev = 0.20 if chars <= 18 else 0.16
+                max_dev = MAX_CPS_DEVIATION
                 flag = ""
                 if abs(dev) > max_dev:
                     flag += " ⚠️ 语速偏差"
@@ -211,7 +228,7 @@ def main() -> None:
                 d_s = float(json.loads(mp.read_text(encoding="utf-8"))["duration"]) if mp.exists() else 0.0
                 line_durs.append((float(ln["start"]), f"live_{i:02d}.mp3", d_s))
             for idx, m in enumerate(moments, 1):
-                trig = min(r_end, float(m["end"]) + 0.6)
+                trig = min(r_end, float(m["end"]) + (0.35 if a_data.get("visual_style") == "clean" else 0.6))
                 seg_dur = trig - cur_t
                 cursor_rel = 0.0
                 last_end = 0.0
@@ -226,7 +243,7 @@ def main() -> None:
                     last_end = end_t
                 margin = seg_dur - last_end
                 m_flag = ""
-                if seg_dur >= 20.0 and margin < 3.0:
+                if seg_dur >= 12.0 and margin < 3.5:
                     m_flag = " ⚠️ 精讲前留白偏短"
                     warnings.append(f"原速段 {idx}: 精讲触发前仅剩 {margin:.2f}s 留白（建议 ≥ 3.5s）")
                 print(f"  原速段 {idx} [{cur_t:5.1f}s -> {trig:5.1f}s] 段长 {seg_dur:5.2f}s | 精讲前留白 {margin:5.2f}s{m_flag}")
@@ -264,11 +281,12 @@ def main() -> None:
                         print(f"  ⚠️ {msg}")
                         warnings.append(msg)
 
-            sheets = build_sync_sheets(parts_dir, audit_dir)
+            sheets = build_sync_sheets(parts_dir, audit_dir) if parts else []
             if sheets:
                 print(f"  已生成 {len(sheets)} 张带烧录字幕的精讲对照总览图 (sync_*_breakdown_*.jpg)")
         except Exception as exc:
             print(f"  ⚠️ 对齐检查模块加载异常: {exc}")
+            warnings.append(f"对齐检查失败: {exc}")
 
     print(f"\n已抽取 {len(list(audit_dir.glob('*.jpg')))} 张审核截图 → {audit_dir}")
     if warnings:
@@ -277,6 +295,25 @@ def main() -> None:
             print(f"  - {w}")
     else:
         print("\n✅ 自动化技术指标与音轨分布检查通过（请继续使用 read_file 逐张目检 audit_frames/）。")
+
+    from boxing_explain.schemas import RoundAnalysis
+    from boxing_explain.tts import load_narration_manifest
+    from boxing_explain.verify import audit_round_video
+    analysis = RoundAnalysis.model_validate_json(analysis_p.read_text(encoding="utf-8")) if analysis_p.exists() else None
+    report = audit_round_video(video, cache_dir, analysis,
+                               manifest=load_narration_manifest(cache_dir), extract_frames=False)
+    report.warnings = list(dict.fromkeys([*report.warnings, *warnings]))
+    report.audit_frames = [str(p) for p in sorted(audit_dir.glob("*.jpg")) if not p.name.startswith("sync_")]
+    report.sync_sheets = [str(p) for p in sorted(audit_dir.glob("sync_*.jpg"))]
+    (work_dir / "audit_report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    for message in report.warnings:
+        print(f"  [WARN] {message}")
+    for issue in report.lint_issues:
+        if issue.severity == "error":
+            print(f"  [ERR] {issue.code}: {issue.message}")
+    print(f"自动检查通过: {report.automated_passed} | 完整验收通过: {report.passed}")
+    print(f"待实听: {report.needs_human_listen} | 待目检: {report.needs_human_visual}")
+    sys.exit(0 if report.passed else 1)
 
 
 if __name__ == "__main__":

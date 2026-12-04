@@ -435,6 +435,34 @@ def _diversity(families: set[str], already_selected: set[str]) -> float:
     return 1.0 - len(families & already_selected) / len(families)
 
 
+def _interval_gap_ms(
+    a_start: int, a_end: int, b_start: int, b_end: int
+) -> int:
+    """两个半开时间区间的最小空白间距（重叠时为 0）。"""
+
+    if a_end <= b_start:
+        return b_start - a_end
+    if b_end <= a_start:
+        return a_start - b_end
+    return 0
+
+
+def _temporal_spread(
+    candidate: MergedCandidate,
+    selected: Sequence[ScoredCandidate],
+    temporal_spread_ms: int,
+) -> float:
+    """相对已选片段的时间分散度：间距达到 temporal_spread_ms 即得满分 1.0。"""
+
+    if not selected or temporal_spread_ms <= 0:
+        return 1.0
+    min_gap = min(
+        _interval_gap_ms(candidate.start_ms, candidate.end_ms, chosen.start_ms, chosen.end_ms)
+        for chosen in selected
+    )
+    return min(1.0, max(0.0, min_gap / float(temporal_spread_ms)))
+
+
 def _is_eligible(
     candidate: MergedCandidate, signals: Mapping[str, CandidateSignals]
 ) -> bool:
@@ -457,12 +485,14 @@ def rank_and_select_candidates(
     suppress_iou: float = 0.3,
     weights: Mapping[str, float] | None = None,
     signals: Mapping[str, CandidateSignals] | None = None,
+    temporal_spread_ms: int = 0,
 ) -> list[ScoredCandidate]:
     """五维评分 + 贪心多样性选择。
 
     * 硬过滤：``replay_suspected``、无合法证据、复核后无 supported 事实；
     * 与已选候选 ``temporal_iou > suppress_iou`` 的直接抑制；
-    * 每轮重算 ``diversity``（相对已选维度家族），按
+    * 每轮重算 ``diversity``（相对已选维度家族；当 ``temporal_spread_ms > 0`` 时
+      以 50% 主题多样性 + 50% 时间分散度合成，防止长回合候选在早段扎堆），按
       ``(score desc, start_ms asc, candidate_id asc)`` 稳定取最优；
     * 候选不足 ``max_clips`` 时返回更少，绝不凑数。
     """
@@ -471,6 +501,8 @@ def rank_and_select_candidates(
         raise ValueError("max_clips 不得为负")
     if not 0.0 <= suppress_iou <= 1.0:
         raise ValueError("suppress_iou 必须落在 [0, 1]")
+    if temporal_spread_ms < 0:
+        raise ValueError("temporal_spread_ms 不得为负")
 
     resolved_weights = dict(DEFAULT_WEIGHTS)
     if weights is not None:
@@ -500,7 +532,12 @@ def rank_and_select_candidates(
                 continue
             signal = signal_map.get(candidate.candidate_id)
             families = _families(candidate.topic_tags)
-            diversity = _diversity(families, selected_families)
+            topic_div = _diversity(families, selected_families)
+            if temporal_spread_ms > 0 and selected:
+                time_div = _temporal_spread(candidate, selected, temporal_spread_ms)
+                diversity = round(0.5 * topic_div + 0.5 * time_div, 6)
+            else:
+                diversity = topic_div
             visibility = VISIBILITY_RUBRIC.get(candidate.visibility, 0.0) / 4.0
             evidence_coverage = _evidence_coverage(signal)
             teaching_value = _normalize_rubric(

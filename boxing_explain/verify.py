@@ -17,7 +17,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .evidence import EditMap, EvidenceManifest, load_edit_map, load_evidence_manifest
+from .evidence import EditMap, EvidenceManifest, load_edit_map, load_evidence_manifest, sha256_file
+from .artifacts import model_fingerprint, render_work_dir
+from .quality import MAX_CPS_DEVIATION
 from .schemas import AuditReport, NarrationManifest, RoundAnalysis
 
 _BELL_SPOILER_RE = re.compile(r"(铃声|铃响|钟声|钟响|回合结束|结束了|打完了|冲着角台笑)")
@@ -163,7 +165,7 @@ def build_sync_sheets(
             [
                 "ffmpeg", "-y", "-v", "error",
                 "-i", str(pt),
-                "-vf", f"fps=1/{step_seconds:.2f},scale=640:360,tile=3x4",
+                "-vf", f"fps=1/{step_seconds:.2f},scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1,tile=3x4",
                 "-frames:v", "1",
                 str(sheet),
             ],
@@ -242,6 +244,11 @@ def audit_round_video(
     height = int(v_stream.get("height", 0))
     total_dur = float(fmt["duration"])
     size_mb = round(int(fmt["size"]) / (1024 * 1024), 2)
+    layout = "vertical" if height > width else "landscape"
+    work_dir = render_work_dir(cache_round_dir, layout)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    video_hash = sha256_file(video_path)
+    analysis_hash = model_fingerprint(analysis) if analysis else ""
 
     warnings: list[str] = []
     needs_human_listen: list[str] = []
@@ -251,17 +258,41 @@ def audit_round_video(
     if min(width, height) < 720:
         warnings.append(f"输出分辨率偏低: {width}x{height}")
 
-    parts_dir = cache_round_dir / "parts"
+    parts_dir = work_dir / "parts"
+    # 旧缓存仅供辅助排查；禁止据此宣布成片通过。
+    if not parts_dir.exists():
+        parts_dir = cache_round_dir / "parts"
+        warnings.append("缺少按画幅绑定的渲染记录：旧 parts 缓存不能证明当前成片")
     parts = sorted(parts_dir.glob("*.mp4")) if parts_dir.exists() else []
-    audit_dir = cache_round_dir / "audit_frames"
+    record_path = work_dir / "render_manifest.json"
+    if record_path.exists():
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        if record.get("video_sha256") != video_hash or record.get("analysis_sha256") != analysis_hash:
+            warnings.append("成片或脚本与渲染记录指纹不一致，审核上下文已过期")
+            parts = []
+        if record.get("parts") != {p.name: sha256_file(p) for p in parts}:
+            warnings.append("分段与当前成片的渲染记录不一致，禁止使用这些分段验收")
+            parts = []
+    else:
+        warnings.append("缺少 render_manifest.json，无法确认分段与最终视频对应")
+        parts = []
+    if not parts:
+        warnings.append("没有可用于验收当前成片的有效分段")
+    audit_dir = work_dir / "audit_frames"
     if extract_frames:
         audit_dir.mkdir(parents=True, exist_ok=True)
         for old in audit_dir.glob("*.jpg"):
             old.unlink()
 
     parts_sum = 0.0
+    compatible_parts = True
     for idx, pt in enumerate(parts, 1):
         p_info = _ffprobe_json(pt)
+        pv = next((s for s in p_info["streams"] if s["codec_type"] == "video"), {})
+        if (pv.get("width"), pv.get("height")) != (width, height):
+            warnings.append(f"{pt.name} 画幅与成片不一致；跳过混用缓存")
+            compatible_parts = False
+            continue
         d = float(p_info["format"]["duration"])
         parts_sum += d
         rms = _audio_rms_db(pt, hop=1.0)
@@ -276,7 +307,7 @@ def audit_round_video(
             sample_t = min(max(0.5, d * 0.5), max(0.2, d - 0.5))
             out_jpg = audit_dir / f"{idx:02d}_{pt.stem}.jpg"
             subprocess.run(
-                ["ffmpeg", "-y", "-v", "error", "-ss", f"{sample_t:.2f}", "-i", str(pt), "-frames:v", "1", str(out_jpg)],
+                ["ffmpeg", "-y", "-v", "error", "-ss", f"{parts_sum - d + sample_t:.2f}", "-i", str(video_path), "-frames:v", "1", str(out_jpg)],
                 check=True,
             )
             if out_jpg.exists():
@@ -293,16 +324,22 @@ def audit_round_video(
             if it.tail_db is not None and it.tail_db > -22.0:
                 warnings.append(f"配音 {key} 末尾 80ms 能量 {it.tail_db:.1f} dB > -22 dB，疑似吞尾字")
                 needs_human_listen.append(key)
-            max_cps_dev = 0.20 if len(it.text.strip()) <= 16 else 0.16
+            max_cps_dev = MAX_CPS_DEVIATION
             if med_cps > 0 and it.cps > 0 and abs(it.cps - med_cps) / med_cps > max_cps_dev:
                 warnings.append(f"配音 {key} 语速 {it.cps:.2f} 字/秒 偏离中位数 {med_cps:.2f} 超过 {max_cps_dev:.0%}")
             if it.needs_human_listen and key not in needs_human_listen:
                 needs_human_listen.append(key)
 
-    sync_sheets = [str(p) for p in build_sync_sheets(parts_dir, audit_dir)] if (extract_frames and parts_dir.exists()) else []
+    sync_sheets = [str(p) for p in build_sync_sheets(parts_dir, audit_dir)] if (extract_frames and compatible_parts and parts and record_path.exists()) else []
     lint_issues = lint_analysis(analysis) if analysis is not None else []
+    if analysis is not None and manifest is not None:
+        from .planner import plan_round_timeline
+        timeline = plan_round_timeline(analysis, manifest)
+        warnings.extend(timeline.blocking_errors)
+        warnings.extend(f"{fix.key} 配音超出可用时窗" for fix in timeline.overflow_fixes)
+        warnings.extend(f"{fix.key} 定格 {fix.hold_duration}s > {fix.max_hold_duration}s" for fix in timeline.timing_fixes)
 
-    edit_map_path, edit_map_warnings = audit_edit_map(cache_round_dir, total_dur)
+    edit_map_path, edit_map_warnings = audit_edit_map(work_dir, total_dur)
     warnings.extend(edit_map_warnings)
     if analysis is not None:
         evidence_warnings, evidence_visual = audit_moment_evidence(cache_round_dir, analysis)
@@ -311,6 +348,17 @@ def audit_round_video(
             if item not in needs_human_visual:
                 needs_human_visual.append(item)
 
+    completion_path = work_dir / "review_completion.json"
+    completion = json.loads(completion_path.read_text(encoding="utf-8")) if completion_path.exists() else {}
+    current_review = (bool(completion.get("reviewer")) and completion.get("video_sha256") == video_hash and completion.get("analysis_sha256") == analysis_hash)
+    if current_review and completion.get("audio_listened"):
+        needs_human_listen.clear()
+    if current_review and completion.get("visual_reviewed"):
+        needs_human_visual.clear()
+    if not current_review or not completion.get("audio_listened"):
+        needs_human_listen.append("required:all_moments_outro_and_representative_live_audio")
+    if not current_review or not completion.get("visual_reviewed"):
+        needs_human_visual.append("required:all_beats_feet_sequence_captions_and_transitions")
     report = AuditReport(
         round_number=analysis.number if analysis else 0,
         video_path=str(video_path),
@@ -325,11 +373,37 @@ def audit_round_video(
         sync_sheets=sync_sheets,
         audit_frames=audit_frames,
         edit_map_path=edit_map_path,
+        video_sha256=video_hash,
+        analysis_sha256=analysis_hash,
     )
-    report_path = cache_round_dir / "audit_report.json"
+    report_path = work_dir / "audit_report.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     return report
+
+
+def record_manual_review(video: Path, round_dir: Path, analysis: RoundAnalysis, *,
+                         reviewer: str, audio_listened: bool, visual_reviewed: bool) -> Path:
+    """只由实际完成实听/目检的操作者明确调用；ASR 或零告警不会调用本函数。"""
+    from datetime import datetime, timezone
+
+    if not reviewer.strip() or not (audio_listened or visual_reviewed):
+        raise ValueError("需填写审核者并明确已完成的实听/目检项目")
+    info = _ffprobe_json(video)
+    stream = next(s for s in info["streams"] if s["codec_type"] == "video")
+    work = render_work_dir(round_dir, "vertical" if stream["height"] > stream["width"] else "landscape")
+    work.mkdir(parents=True, exist_ok=True)
+    p = work / "review_completion.json"
+    hashes = {"video_sha256": sha256_file(video), "analysis_sha256": model_fingerprint(analysis)}
+    old = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    if any(old.get(k) != v for k, v in hashes.items()):
+        old = {}
+    p.write_text(json.dumps({**hashes, "reviewer": reviewer.strip(),
+        "reviewed_at": datetime.now(timezone.utc).isoformat(),
+        "audio_listened": audio_listened or old.get("audio_listened", False),
+        "visual_reviewed": visual_reviewed or old.get("visual_reviewed", False),
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+    return p
 
 
 def _find_manifest_by_id(cache_round_dir: Path, manifest_id: str) -> EvidenceManifest | None:

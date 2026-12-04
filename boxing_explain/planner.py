@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .schemas import (
     BeatTimingPlan,
+    BeatTimingFix,
     LiveSegmentPlan,
     MomentBeat,
     MomentPlan,
@@ -23,6 +24,7 @@ from .schemas import (
     ScheduledCommentary,
     TimelinePlan,
 )
+from .quality import MAX_ACTION_HOLD, MAX_FREEZE_HOLD, MAX_HOLD_RATIO
 
 MIN_BEAT_SPEED = 0.25
 BEAT_GAP = 0.20
@@ -31,6 +33,17 @@ STEP_GAP = 0.08
 STEP_END_PAD = 0.22
 MIN_LINE_GAP = 0.45
 SEG_END_PAD = 0.35
+
+
+def beat_timing_fix(beat: MomentBeat, clip_dur: float, *, key: str, is_last: bool) -> BeatTimingFix | None:
+    bt = plan_beat_timing(beat, clip_dur, is_last=is_last)
+    limit = MAX_FREEZE_HOLD if beat.mode == "freeze" else MAX_ACTION_HOLD
+    if bt["hold_dur"] <= limit:
+        return None
+    available = max(.2, bt["play_dur"] + limit - (STEP_END_PAD if beat.mode == "step" else BEAT_END_PAD))
+    return BeatTimingFix(key=key, hold_duration=round(bt["hold_dur"], 3), max_hold_duration=limit,
+        suggested_max_chars=max(1, int(available * len(beat.text.strip()) / max(.2, clip_dur) * .9)),
+        message="定格超长：缩短本拍台词，或移到有完整动作证据的连续慢放/片尾；禁止截音频或自动补写动作")
 
 
 def plan_beat_timing(beat: MomentBeat, clip_dur: float, *, is_last: bool = False) -> dict[str, float]:
@@ -204,13 +217,15 @@ def plan_round_timeline(
     moment_plans: list[MomentPlan] = []
     warnings: list[str] = []
     overflow_fixes: list[OverflowFixRequest] = []
+    timing_fixes: list[BeatTimingFix] = []
+    blocking_errors: list[str] = []
 
     indexed_lines: list[tuple[str, float, str, float]] = []
     for i, line in enumerate(analysis.commentary, 1):
         key = f"live_{i:02d}"
         item = manifest.items.get(key)
         if item is None:
-            warnings.append(f"NarrationManifest 缺少伴随解说音频键: {key}")
+            blocking_errors.append(f"NarrationManifest 缺少伴随解说音频键: {key}")
             continue
         indexed_lines.append((key, line.start, line.text, item.duration))
 
@@ -242,9 +257,12 @@ def plan_round_timeline(
                 key = f"moment_{i:02d}_b{j:02d}"
                 item = manifest.items.get(key)
                 if item is None:
-                    warnings.append(f"NarrationManifest 缺少精讲节拍音频键: {key}")
+                    blocking_errors.append(f"NarrationManifest 缺少精讲节拍音频键: {key}")
                     continue
                 bt = plan_beat_timing(b, item.duration, is_last=(j == n_beats))
+                fix = beat_timing_fix(b, item.duration, key=key, is_last=(j == n_beats))
+                if fix:
+                    timing_fixes.append(fix)
                 beat_plans.append(
                     BeatTimingPlan(
                         beat_index=j,
@@ -256,6 +274,10 @@ def plan_round_timeline(
                         hold_dur=round(bt["hold_dur"], 3),
                     )
                 )
+        total = sum(b.total_dur for b in beat_plans)
+        holds = sum(b.hold_dur for b in beat_plans)
+        if total >= 8 and holds / total > MAX_HOLD_RATIO:
+            blocking_errors.append(f"精讲 {i} 定格占比 {holds / total:.0%} > {MAX_HOLD_RATIO:.0%}，请缩短台词或增加有证据的连续回放")
         moment_plans.append(
             MomentPlan(
                 moment_index=i,
@@ -289,6 +311,8 @@ def plan_round_timeline(
         moments=moment_plans,
         warnings=warnings,
         overflow_fixes=overflow_fixes,
+        timing_fixes=timing_fixes,
+        blocking_errors=blocking_errors,
     )
 
 

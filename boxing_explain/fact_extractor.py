@@ -728,6 +728,86 @@ def extract_round_facts(
     return facts
 
 
+def measure_spans_physics(
+    video: Path,
+    spans: list[tuple[str, float, float]],
+    *,
+    time_offset: float = 0.0,
+) -> dict[str, BeatPhysicalFacts]:
+    """轻量纯离线实测：对任意若干 `(span_id, orig_start_s, orig_end_s)` 提取运动学与声学物理量。
+
+    不生成慢放视频或音频切片，专为 P03 独立复核阶段提供 `contact_dwell_ms` / `impact_transient_db`
+    等客观物理提示（例如区分「伸臂顶架滞留 >= 200ms」与「实击刺拳/重拳」）。
+    """
+    valid = [(sid, s, e) for sid, s, e in spans if e > s + 0.03]
+    if not valid or not Path(video).exists():
+        return {}
+
+    min_s = min(s for _, s, _ in valid)
+    max_e = max(e for _, _, e in valid)
+    win_start = max(0.0, min_s - time_offset - PRE_MARGIN)
+    win_end = max(win_start + 0.12, max_e - time_offset + POST_MARGIN)
+    dur = win_end - win_start
+    try:
+        frames = _decode_video(Path(video), win_start, dur, ANALYSIS_W, ANALYSIS_H)
+    except Exception:  # noqa: BLE001 - 解码异常不阻断上层分析
+        return {}
+    if frames.shape[0] < 2:
+        return {}
+
+    gray = _gray_batch(frames)
+    del frames
+    cam_shifts = _camera_shifts(gray)
+    disp_series = _frame_motion_series(gray, cam_shifts, CORE_BOX)
+    speed_ref = _speed_reference(disp_series)
+    head_resid = _head_residual_series(gray)
+    dwell_thr = _dwell_threshold(head_resid)
+
+    try:
+        pcm = _decode_audio(Path(video), win_start, dur)
+        env, centers = _envelope(_bandpass(pcm, _BAND_LO_HZ, _BAND_HI_HZ))
+    except Exception:  # noqa: BLE001 - 无音轨视频按静音处理
+        env, centers = np.zeros(0, dtype=np.float32), np.zeros(0, dtype=np.float32)
+    centers_abs = centers + win_start
+    n = gray.shape[0]
+
+    out: dict[str, BeatPhysicalFacts] = {}
+    for idx, (sid, orig_s, orig_e) in enumerate(valid, 1):
+        b_s = orig_s - time_offset
+        b_e = orig_e - time_offset
+        k_lo = _frame_index(b_s, win_start, n)
+        k_hi = _frame_index(b_e, win_start, n)
+        peak = _peak_motion_speed(disp_series, k_lo, k_hi, speed_ref)
+        blur_drop = _motion_blur_drop(gray, k_lo, k_hi, cam_shifts)
+        dwell_lo = _frame_index(max(b_s, b_e - 0.32), win_start, n)
+        dwell_hi = _frame_index(min(win_end, b_e + 0.08), win_start, n)
+        dwell = _contact_dwell_ms(head_resid, dwell_lo, dwell_hi, dwell_thr)
+        torso = _region_change(
+            gray, k_lo, k_hi, TORSO_BOX, _cumulative_shift(cam_shifts, k_lo, k_hi)
+        )
+        recoil = _recoil_score(gray, k_hi, cam_shifts)
+        impact = _envelope_prominence(env, centers_abs, b_e)
+        out[sid] = BeatPhysicalFacts(
+            beat_index=idx,
+            start=round(orig_s, 3),
+            end=round(orig_e, 3),
+            peak_motion_speed=round(peak, 2),
+            motion_blur_drop=round(blur_drop, 2),
+            contact_dwell_ms=int(dwell),
+            torso_turn_score=round(torso, 2),
+            target_recoil_score=round(recoil, 2),
+            impact_transient_db=round(impact, 2),
+            suggested_power_level=suggest_power_level(
+                peak_motion_speed=peak,
+                contact_dwell_ms=dwell,
+                torso_turn_score=torso,
+                target_recoil_score=recoil,
+                impact_transient_db=impact,
+            ),
+        )
+    return out
+
+
 def load_round_facts(cache_round_dir: Path) -> RoundPhysicalFacts | None:
     """读取 cache/<slug>/round_XX/facts/facts.json（不存在则返回 None）。"""
     p = cache_round_dir / "facts" / "facts.json"

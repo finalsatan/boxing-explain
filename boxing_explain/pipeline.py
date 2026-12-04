@@ -13,7 +13,7 @@ from .analyze import analyze_round
 from .download import download, load_subtitles
 from .fact_extractor import extract_round_facts, load_round_facts
 from .linter import lint_analysis
-from .planner import load_timeline_plan, plan_round_timeline, save_timeline_plan
+from .planner import plan_round_timeline, save_timeline_plan
 from .render import render_round
 from .schemas import (
     AuditReport,
@@ -25,7 +25,8 @@ from .schemas import (
     TimelinePlan,
 )
 from .segment import segment as run_segment
-from .tts import build_manifest_from_cache, load_narration_manifest, synthesize_round
+from .tts import build_manifest_from_cache, load_narration_manifest, synthesize_round, collect_round_narration_tasks
+from .artifacts import render_work_dir
 from .verify import audit_round_video, check_scene_cuts_for_analysis
 
 
@@ -73,6 +74,9 @@ class FightPaths:
     def round_output(self, round_num: int, layout: str = "landscape") -> Path:
         suffix = "_vertical" if layout == "vertical" else ""
         return self.output_dir / f"round_{round_num:02d}{suffix}.mp4"
+
+    def round_render_cache(self, round_num: int, layout: str = "landscape") -> Path:
+        return render_work_dir(self.round_cache(round_num), layout)
 
     def resolve_round_video(self, round_num: int) -> tuple[Path, float]:
         """定位某回合的源视频与 time_offset（切片起点秒数）。"""
@@ -324,6 +328,7 @@ def stage_tts(
     log: Callable[[str], None] = print,
 ) -> NarrationManifest:
     """执行独立 TTS Stage；若指定 tts_python_cmd（如 py3.13 MLX 环境命令前缀），自动子进程桥接执行。"""
+    _require_lint(paths, round_num)
     if tts_python_cmd:
         cmd = [
             *shlex.split(tts_python_cmd),
@@ -376,9 +381,10 @@ def stage_plan(
     manifest = load_narration_manifest(rc) or build_manifest_from_cache(analysis, rc)
     if manifest is None:
         raise FileNotFoundError(f"请先执行 tts stage，未找到 {rc / 'narration' / 'manifest.json'}")
+    _validate_manifest(analysis, manifest, rc)
     plan = plan_round_timeline(analysis, manifest)
     save_timeline_plan(plan, rc)
-    status = "通过" if plan.ok else f"{len(plan.overflow_fixes)} 溢出 / {len(plan.warnings)} 告警"
+    status = "通过" if plan.ok else f"{len(plan.overflow_fixes)} 溢出 / {len(plan.timing_fixes)} 长定格 / {len(plan.blocking_errors)} 阻断 / {len(plan.warnings)} 告警"
     log(f"[plan] 第 {round_num} 回合时间轴规划完成（{status}）→ {rc / 'timeline_plan.json'}")
     return plan
 
@@ -390,14 +396,20 @@ def stage_render(
     layout: str = "landscape",
     log: Callable[[str], None] = print,
 ) -> Path:
+    _require_lint(paths, round_num)
     analysis = load_round_analysis(paths, round_num)
     video, time_offset = paths.resolve_round_video(round_num)
     rc = paths.round_cache(round_num)
     manifest = load_narration_manifest(rc)
-    plan = load_timeline_plan(rc)
-    if plan is not None and plan.overflow_fixes:
-        keys = ", ".join(f.key for f in plan.overflow_fixes)
-        raise RuntimeError(f"第 {round_num} 回合存在未解决的伴随解说溢出（{keys}），请先精简台词并重跑 tts/plan")
+    if manifest is None:
+        raise FileNotFoundError("请先执行 tts，再执行 plan/render")
+    _validate_manifest(analysis, manifest, rc)
+    # 规划很轻；每次从当前脚本及配音重算，禁止复用过期 timeline_plan。
+    plan = plan_round_timeline(analysis, manifest)
+    save_timeline_plan(plan, rc)
+    if not plan.renderable:
+        keys = [f.key for f in [*plan.overflow_fixes, *plan.timing_fixes]]
+        raise RuntimeError(f"渲染前时间轴门禁失败：{', '.join(keys + plan.blocking_errors)}；请精简台词并重跑 tts/plan")
     out_mp4 = paths.round_output(round_num, layout=layout)
     return render_round(
         video=video,
@@ -432,3 +444,19 @@ def stage_audit(
         f"warnings={len(report.warnings)}, listen={len(report.needs_human_listen)}, visual={len(report.needs_human_visual)}"
     )
     return report
+
+
+def _require_lint(paths: FightPaths, round_num: int) -> None:
+    errors = [i for i in stage_lint(paths, round_num, check_cuts=False, log=lambda _: None) if i.severity == "error"]
+    if errors:
+        raise RuntimeError("Pre-TTS/Render 门禁失败：" + "; ".join(f"{i.code} {i.location}: {i.message}" for i in errors))
+
+
+def _validate_manifest(analysis: RoundAnalysis, manifest: NarrationManifest, rc: Path) -> None:
+    for key, text, _ in collect_round_narration_tasks(analysis, rc):
+        item = manifest.items.get(key)
+        if item is None or item.text != text:
+            raise RuntimeError(f"配音清单缺失或文本已过期：{key}，请重跑 tts")
+        p = Path(item.audio_path)
+        if not (p if p.is_absolute() else rc / p).exists():
+            raise FileNotFoundError(f"配音文件不存在：{key}，请重跑 tts")

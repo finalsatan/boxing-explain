@@ -148,6 +148,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_aud.add_argument("--root", default=".")
     p_aud.add_argument("--layout", default="landscape", choices=["landscape", "vertical"])
 
+    p_review = sub.add_parser("review", help="记录实际完成的实听/目检并重新审计（绑定成片指纹）")
+    p_review.add_argument("slug")
+    p_review.add_argument("--root", default=".")
+    p_review.add_argument("--rounds", default="all")
+    p_review.add_argument("--layout", default="landscape", choices=["landscape", "vertical"])
+    p_review.add_argument("--reviewer", required=True)
+    p_review.add_argument("--audio-listened", action="store_true")
+    p_review.add_argument("--visual-reviewed", action="store_true")
+
     # run (end-to-end for rounds)
     p_run = sub.add_parser("run", help="批量端到端执行 lint → tts → plan → render → audit（可选前置 analyze）")
     p_run.add_argument("slug")
@@ -205,6 +214,18 @@ def main(argv: list[str] | None = None) -> int:
 
     rounds = _resolve_rounds(paths, args.rounds)
 
+    if args.cmd == "review":
+        from .pipeline import load_round_analysis
+        from .verify import record_manual_review
+        if not (args.audio_listened or args.visual_reviewed):
+            raise SystemExit("请仅勾选实际完成的 --audio-listened / --visual-reviewed")
+        failed = False
+        for r in rounds:
+            record_manual_review(paths.round_output(r, args.layout), paths.round_cache(r), load_round_analysis(paths, r),
+                                 reviewer=args.reviewer, audio_listened=args.audio_listened, visual_reviewed=args.visual_reviewed)
+            failed |= not stage_audit(paths, r, layout=args.layout).passed
+        return 1 if failed else 0
+
     if args.cmd == "analyze":
         for r in rounds:
             stage_analyze(
@@ -257,6 +278,12 @@ def main(argv: list[str] | None = None) -> int:
         has_issue = False
         for r in rounds:
             plan = stage_plan(paths, r)
+            if not plan.renderable:
+                has_issue = True
+            for msg in plan.blocking_errors:
+                print(f"  [ERR] {msg}")
+            for fx in plan.timing_fixes:
+                print(f"  [HOLD] {fx.key}: 定格 {fx.hold_duration}s，建议 <= {fx.suggested_max_chars} 字。{fx.message}")
             for w in plan.warnings:
                 print(f"  [WARN] {w}")
             for fx in plan.overflow_fixes:
@@ -283,9 +310,12 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"  [WARN] {w}")
                 if rep.needs_human_listen:
                     print(f"  [LISTEN] 需人工复听: {rep.needs_human_listen}")
+                if rep.needs_human_visual:
+                    print(f"  [VISUAL] 需人工目检: {rep.needs_human_visual}")
         return 1 if failed else 0
 
     if args.cmd == "run":
+        failed = False
         for r in rounds:
             if args.with_analyze:
                 stage_analyze(
@@ -313,6 +343,12 @@ def main(argv: list[str] | None = None) -> int:
                 tts_python_cmd=args.tts_python,
             )
             plan = stage_plan(paths, r)
+            if plan.timing_fixes or plan.blocking_errors:
+                for fx in plan.timing_fixes:
+                    print(f"  [HOLD] {fx.key}: 定格 {fx.hold_duration}s，建议 <= {fx.suggested_max_chars} 字")
+                for msg in plan.blocking_errors:
+                    print(f"  [ERR] {msg}")
+                return 1
             if plan.overflow_fixes:
                 for fx in plan.overflow_fixes:
                     print(f"  [OVERFLOW] {fx.key}: 需精简至 <= {fx.suggested_max_chars} 字")
@@ -320,8 +356,9 @@ def main(argv: list[str] | None = None) -> int:
             stage_render(paths, r, layout=args.layout)
             rep = stage_audit(paths, r, layout=args.layout)
             if not rep.passed:
-                print(f"  [AUDIT] 第 {r} 回合存在待处理项，详见 cache/{args.slug}/round_{r:02d}/audit_report.json")
-        return 0
+                failed = True
+                print(f"  [AUDIT] 第 {r} 回合存在待处理项，详见 {paths.round_render_cache(r, args.layout) / 'audit_report.json'}")
+        return 1 if failed else 0
 
     return 0
 

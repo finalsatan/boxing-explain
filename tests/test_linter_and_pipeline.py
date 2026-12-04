@@ -205,6 +205,7 @@ def test_end_to_end_decoupled_pipeline_with_l05_annotations(tmp_path: Path):
     assert duration(out_mp4) > 18.0
 
     report = stage_audit(paths, 1, log=lambda _: None)
-    assert report.passed, f"Audit failed: warnings={report.warnings}, lint={report.lint_issues}"
+    assert report.automated_passed, f"Audit failed: warnings={report.warnings}, lint={report.lint_issues}"
+    assert not report.passed
     assert report.width == 1920 and report.height == 1080
-    assert (rc / "audit_report.json").exists()
+    assert (paths.round_render_cache(1) / "audit_report.json").exists()

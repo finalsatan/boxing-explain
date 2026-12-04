@@ -16,6 +16,7 @@ from boxing_explain.analyze import (
     AnnotationSpec,
     ConstrainedMomentSpec,
     FullRoundScriptSpec,
+    ScriptGroundingReview,
     analyze_round,
 )
 from boxing_explain.download import Cue
@@ -48,6 +49,7 @@ from boxing_explain.schemas import (
     SubtitleSpanModel,
 )
 from boxing_explain.verify import audit_round_video
+from boxing_explain.artifacts import render_work_dir
 from boxing_explain.vision_adapter import BudgetLedger, FakeVisionModel
 from boxing_explain.evidence import probe_video_timeline
 
@@ -291,6 +293,9 @@ class _ScriptedRule:
         if schema is AnnotationSpec:
             return AnnotationSpec(annotations=[])
 
+        if schema is ScriptGroundingReview:
+            return ScriptGroundingReview(supported=True, reason="测试夹具的完整刺拳区间已展示")
+
         if schema is FullRoundScriptSpec:
             return FullRoundScriptSpec(
                 round_theme=f"第 1 回合：前手控距 {SPOILER_TOKEN}".replace(SPOILER_TOKEN, "与收拳护架"),
@@ -523,7 +528,7 @@ def test_render_edit_map_and_audit_closed_loop(agentic_run, tmp_path: Path) -> N
     )
     assert out_video.exists()
 
-    edit_map_file = round_dir / "edit_map.json"
+    edit_map_file = render_work_dir(round_dir, "landscape") / "edit_map.json"
     assert edit_map_file.exists(), "渲染必须落盘 edit_map.json"
     edit_map: EditMap = load_edit_map(edit_map_file)
     kinds = {seg.kind for seg in edit_map.segments}
@@ -554,7 +559,8 @@ def test_render_edit_map_and_audit_closed_loop(agentic_run, tmp_path: Path) -> N
     # 成片审计闭环：edit_map 路径回填 + 0 告警
     report = audit_round_video(out_video, round_dir, analysis, manifest=manifest)
     assert report.edit_map_path == str(edit_map_file)
-    assert report.passed, f"审计未通过：{report.warnings} / {report.lint_issues}"
+    assert report.automated_passed, f"自动审计未通过：{report.warnings} / {report.lint_issues}"
+    assert not report.passed, "自动测试不能冒充人工实听与目检"
     assert report.warnings == []
 
     # 篡改证据引用 → 必须报出伪造帧
@@ -575,20 +581,47 @@ def test_audit_flags_edit_map_duration_mismatch(agentic_run) -> None:
     out_video = round_dir / "round_01.mp4"
     # 依赖同模块上一个用例产出的成片（module 级 fixture + 定义顺序确定）
     assert out_video.exists(), "需要先跑 test_render_edit_map_and_audit_closed_loop 产出成片"
-    edit_map = load_edit_map(round_dir / "edit_map.json")
+    edit_map_path = render_work_dir(round_dir, "landscape") / "edit_map.json"
+    edit_map = load_edit_map(edit_map_path)
     skewed = edit_map.model_copy(update={"total_output_ms": edit_map.total_output_ms + 5_000})
-    (round_dir / "edit_map.json").write_text(skewed.model_dump_json(indent=2), encoding="utf-8")
+    edit_map_path.write_text(skewed.model_dump_json(indent=2), encoding="utf-8")
     try:
         report = audit_round_video(
             out_video, round_dir, agentic_run["analysis"], extract_frames=False
         )
         assert any("edit_map 总时长" in w for w in report.warnings), report.warnings
-        assert report.edit_map_path == str(round_dir / "edit_map.json")
+        assert report.edit_map_path == str(edit_map_path)
         assert not report.passed
     finally:
-        (round_dir / "edit_map.json").write_text(
+        edit_map_path.write_text(
             edit_map.model_dump_json(indent=2), encoding="utf-8"
         )
+
+
+def test_script_rejection_is_excluded_from_narrative(agentic_run, tmp_path: Path) -> None:
+    import json
+
+    base_rule = _ScriptedRule()
+    narrative_prompts = []
+
+    def reject_script(req, schema):
+        if schema is ScriptGroundingReview:
+            return ScriptGroundingReview(supported=False, reason="未展示完整反击")
+        if schema is FullRoundScriptSpec:
+            narrative_prompts.append(req.user_text)
+        return base_rule(req, schema)
+
+    model = FakeVisionModel(rule=reject_script)
+    result = analyze_round(
+        agentic_run["video"], Round(number=1, start=0, end=10),
+        [Fighter(name="boxer_A", appearance="红"), Fighter(name="boxer_B", appearance="蓝")],
+        [], tmp_path / "cache", tmp_path / "analysis.json", vision_model=model,
+        verifier_model=model, enable_ruler_annotations=False, log=lambda _: None,
+    )
+    assert not result.moments
+    assert narrative_prompts and all("local-f1" not in p for p in narrative_prompts)
+    trace = json.loads((tmp_path / "cache" / "agentic_trace.json").read_text())
+    assert trace["script_rejected_candidates"]
 
 
 def test_probe_video_timeline_is_used_for_round_bounds(tmp_path: Path) -> None:
@@ -598,3 +631,154 @@ def test_probe_video_timeline_is_used_for_round_bounds(tmp_path: Path) -> None:
     assert probe.width > 0 and probe.height > 0
     assert probe.time_base_den > 0
     assert probe.duration_ms >= 2900
+
+
+def test_narrow_reobserve_preserves_setup_facts_and_injects_physics_in_p03(tmp_path: Path) -> None:
+    """验证两点实战修复：
+    1. 窄窗 25fps 复看后，初始 8fps 里的前置铺垫事实（落在窄窗外）仍会被保留并独立核查；
+    2. P03 独立复核提示中对出拳类事实自动附带 `[物理实测: ... dwell=...ms]` 提示。
+    """
+    video = _make_source_video(tmp_path / "setup_phys.mp4", seconds=8.0)
+    p03_prompts: list[str] = []
+    p02_count = 0
+
+    def rule(req, schema):
+        nonlocal p02_count
+        if schema is WindowDiscoveryResult:
+            aliases = [im.alias for im in req.images]
+            return WindowDiscoveryResult(
+                candidates=[
+                    CandidateDraft(
+                        start_ms=1000,
+                        end_ms=5000,
+                        topic_tags=["combination", "defense"],
+                        potential="high",
+                        visibility="clear",
+                        evidence_aliases=[aliases[0], aliases[-1]],
+                        reason="前置下潜铺垫接末段快攻",
+                    )
+                ]
+            )
+        if schema is ObservationResult:
+            p02_count += 1
+            first, last = req.images[0], req.images[-1]
+            if p02_count == 1:
+                # 首次 8fps 看到前置下潜铺垫 (1000..2200ms) + 末段快拳 (3500..4800ms)，仅请求复看末段窄窗
+                return ObservationResult(
+                    facts=[
+                        ObservedFact(
+                            fact_id="setup-duck",
+                            start_ms=int(first.source_ms),
+                            end_ms=min(int(last.source_ms), int(first.source_ms) + 900),
+                            actor_label="boxer_A",
+                            hand="none",
+                            action="duck",
+                            description="前置大幅俯身下潜铺垫。",
+                            visibility="clear",
+                            certainty="supported",
+                            evidence_aliases=[first.alias, req.images[min(3, len(req.images) - 1)].alias],
+                        ),
+                        ObservedFact(
+                            fact_id="late-fast-punch",
+                            start_ms=max(int(first.source_ms), int(last.source_ms) - 1200),
+                            end_ms=int(last.source_ms),
+                            actor_label="boxer_B",
+                            hand="left",
+                            action="punch_unspecified",
+                            description="末段高速出拳，需高帧率复看。",
+                            visibility="partial",
+                            certainty="uncertain",
+                            evidence_aliases=[req.images[-2].alias, last.alias],
+                        ),
+                    ],
+                    suggested_reobserve=SuggestedReobserve(
+                        reason="FAST_MOTION",
+                        start_ms=3400,
+                        end_ms=4900,
+                        target_fps=25,
+                    ),
+                )
+            # 窄窗 25fps 复看：只看清末段刺拳
+            lo, hi = _span_ms(req.images)
+            return ObservationResult(
+                facts=[
+                    ObservedFact(
+                        fact_id="late-jab",
+                        start_ms=lo,
+                        end_ms=hi,
+                        actor_label="boxer_B",
+                        hand="left",
+                        action="jab",
+                        description="25fps 确认前手左刺拳。",
+                        visibility="clear",
+                        certainty="supported",
+                        evidence_aliases=[first.alias, last.alias],
+                    )
+                ]
+            )
+        if schema is VerificationResult:
+            p03_prompts.append(req.user_text)
+            fids = _FACT_LINE_RE.findall(req.user_text)
+            return VerificationResult(
+                items=[
+                    FactVerificationItem(fact_id=fid, verdict="supported", rationale="画面支持")
+                    for fid in fids
+                ]
+            )
+        if schema is ConstrainedMomentSpec:
+            lo, hi = _span_ms(req.images)
+            return ConstrainedMomentSpec(
+                title="铺垫接左刺",
+                category="combination",
+                key_time=hi / 1000.0,
+                actor="boxer_B",
+                techniques=["下潜铺垫", "左刺拳"],
+                setup_cause="先下潜再点刺",
+                practical_drill="练习下潜起身接刺拳",
+                teaching_point="下潜后立刻点刺",
+                beats=[
+                    MomentBeat(mode="slow", start=lo / 1000.0, end=hi / 1000.0, text="慢看铺垫与刺拳。"),
+                    MomentBeat(mode="freeze", start=hi / 1000.0, text="定格看收拳。", show_teaching_point=True),
+                ],
+                referenced_fact_ids=["setup-duck", "late-jab"],
+                referenced_knowledge_ids=[],
+            )
+        if schema is ScriptGroundingReview:
+            return ScriptGroundingReview(supported=True, reason="测试夹具事实支持")
+        if schema is FullRoundScriptSpec:
+            return FullRoundScriptSpec(
+                round_theme="铺垫接刺拳",
+                intro_narration="开场。",
+                outro_narration="收尾。",
+                lessons=["下潜后立刻点刺"],
+                commentary=[],
+            )
+        return AnnotationSpec(annotations=[])
+
+    model = FakeVisionModel(rule=rule, budget=BudgetLedger(max_model_calls=40, max_submitted_frames=2000))
+    analysis = analyze_round(
+        video,
+        Round(number=1, start=0.0, end=7.0),
+        [Fighter(name="boxer_A", appearance="A"), Fighter(name="boxer_B", appearance="B")],
+        [],
+        tmp_path / "cache",
+        tmp_path / "analysis.json",
+        vision_model=model,
+        verifier_model=model,
+        scan_fps=2.0,
+        scan_window_ms=7_000,
+        scan_stride_ms=7_000,
+        max_reobserve=1,
+        max_clips=1,
+        enable_ruler_annotations=False,
+        log=lambda _m: None,
+    )
+    assert isinstance(analysis, RoundAnalysis)
+    assert len(analysis.moments) == 1
+    fact_ids = [f["fact_id"] for f in analysis.moments[0].verified_facts]
+    assert "setup-duck" in fact_ids, "窄窗复看不得丢失落在窄窗外的初始 8fps 前置铺垫事实"
+    assert "late-jab" in fact_ids
+    assert any("[物理实测:" in p and "dwell=" in p for p in p03_prompts), "P03 出拳核查必须注入离线物理实测提示"
+    # 两个不同 manifest（复看 25fps + 初始 8fps 铺垫）的证据引用均应保留
+    manifest_refs = [r for r in analysis.moments[0].evidence_refs if r.startswith("manifest:")]
+    assert len(manifest_refs) >= 2, f"应同时保留复看清单与初始铺垫清单引用: {manifest_refs}"

@@ -92,6 +92,6 @@ description: >-
   0. **引用与映射自检（先跑）**：`boxing_explain/verify.py` 自动核验 `edit_map.json` 双向映射一致性与 `evidence_refs`（帧别名 / 证据路径 / 知识 ID）引用合法性；非法、跨媒体、越界或不存在引用一律失败阻断。
   1. 运行 `audit_video.py <slug> <round_num>` 必须 **0 告警**（分辨率、留白、防溢出、语速 ±12%、响度 ±3.5 dB、尾音 ≤ -22 dB）；
   2. 用 `read_file` **逐条实听** `cache/<slug>/round_XX/narration/*.mp3`，确认无吞尾字、无误读、无情绪割裂；
-  3. 用 `read_file` **逐张目检** `cache/<slug>/round_XX/audit_frames/`，确认无切头、无裁脚、无残缺水印、慢放中点与定格帧均卡点准确；
+  3. 用 `read_file` **逐张目检** `cache/<slug>/round_XX/renders/<layout>/audit_frames/`（`layout=landscape/vertical`），确认无切头、无裁脚、无残缺水印、慢放中点与定格帧均卡点准确；实听和目检实际完成后按审核 Skill 的 `review` 命令登记，与成片及脚本指纹绑定；
   4. **量化基准回归**（改了 analyze / prompt / 词表 / harness 后必跑）：`boxing-explain eval --dataset-dir eval/datasets/v1`（等价 `python -m boxing_explain.eval_harness`），要求 `AC-03_evidence_valid`、`AC-06_recall_at_k`、`AC-07_fact_reliability`、`AC-08_uncertainty_and_coverage` 四项门禁全 PASS；`eval/datasets/v1/` 为**冻结**基准，禁止为了让指标好看而改 gold。
 - 任一项不通过必须立即修复对应脚本/构图/配音，重新渲染并复审，直至全部通过再交付给用户。

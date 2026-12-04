@@ -172,6 +172,7 @@ class ObservedFact(_StrictModel):
     visibility: VisibilityLevel
     certainty: CertaintyLevel
     evidence_aliases: list[str] = Field(min_length=1)
+    feet_visible: Literal["visible", "not_visible", "unknown"] = "unknown"
 
     @model_validator(mode="after")
     def _anti_hallucination(self) -> "ObservedFact":
@@ -201,6 +202,7 @@ class FactVerificationItem(_StrictModel):
     verdict: VerificationVerdict
     evidence_aliases: list[str] = Field(default_factory=list)
     rationale: str = Field(max_length=200)
+    feet_visible: Literal["visible", "not_visible", "unknown"] = "unknown"
 
 
 class VerificationResult(_StrictModel):

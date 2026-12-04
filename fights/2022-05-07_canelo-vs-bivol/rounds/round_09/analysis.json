@@ -3,74 +3,130 @@
   "start": 1479.0,
   "end": 1657.0,
   "visual_style": "clean",
-  "round_theme": "刺拳闸门与贴额高抱架防反",
-  "summary": "第九回合阿瓦雷兹提速猛扑，后手右摆重拳连番突进，甚至现学现用拿前手直臂推挡控距；比沃尔则低头躲首拳锁高抱架、撤步前手左刺拳封摇闪、双拳贴额卸力抓收拳反击，并在最后十秒用假动作加两记左刺点控接后手右直封住蓝角，抢走印象分。",
-  "edge": "阿瓦抢回前压气势，比沃尔凭防反精度与最后十秒封角稳住局面。",
+  "round_theme": "刺拳闸门与贴额高抱架防守",
+  "summary": "第九回合阿瓦雷兹提速猛扑，大弧度平勾重拳连番突进，甚至现学现用拿前手直臂推挡控距；比沃尔则低头躲首拳锁高抱架、后移拉距用前手左刺拳封摇闪、收紧双拳贴额高抱架应对近身连击，并在最后十秒用连续三记左刺点控封住蓝角，稳住局面。",
+  "edge": "阿瓦抢回前压气势，比沃尔凭刺拳控距、严密抱架与最后十秒蓝角连刺稳住局面。",
   "intro_narration": "第九回合拆解开始。",
   "outro_narration": "第九回合就拆到这。阿瓦靠猛攻抢回不少气势，但比沃尔用刺拳闸门、贴额高抱架和最后十秒反压蓝角，把距离和节奏控制做到了极致。",
   "lessons": [
     "对手一波流猛冲：先低头让过首拳，起身立刻锁紧高抱架",
-    "打低身摇闪突进别乱抡大拳，撤步配前手左刺拳就是最好的闸门",
-    "右手顶架封住对手视线，冷脆左手平勾才是真杀招",
-    "收官十秒先点控再打实拳，稳稳抢下回合印象分"
+    "打低身摇闪突进别乱抡大拳，拉开距离配左刺拳就是最好的闸门",
+    "面对近身扫肋与顶架封视线，观察他如何收紧高抱架应对连击",
+    "收官十秒先高架稳压，再连续三记左刺点控封住蓝角"
   ],
   "moments": [
     {
       "category": "defense",
-      "title": "阿瓦重拳突进后切轻刺复位，比沃尔潜避首拳接高抱架",
+      "title": "阿瓦左勾突进后切轻刺复位，比沃尔潜避首拳接高抱架",
       "start": 1506.04,
       "end": 1507.4,
       "key_time": 1507.28,
       "actor": "阿瓦雷兹",
       "techniques": [
-        "后手右摆拳突进",
-        "前手左勾跟进",
+        "前手左平勾突进",
+        "后手右勾近身跟进",
         "前手左刺拳轻点复位"
       ],
-      "narration": "阿瓦后手右摆猛抡，比沃尔低头潜避。顺势跟一记前手左勾近身。比沃尔起身锁死高抱架，阿瓦改用左刺拳轻点测距。再轻点一记左刺拳复位。面对猛冲，先躲首拳再锁紧抱架，对手就没法持续发力。",
+      "narration": "阿瓦左勾猛抡，比沃尔低头躲过。紧跟一记右勾近身。比沃尔锁高抱架，阿瓦轻刺测距。再点左刺复位，攻势被按住。",
       "teaching_point": "先潜避首拳，起身锁紧高抱架",
       "confidence": "high",
       "enabled": true,
       "zoom": null,
       "replay_normal_after": true,
-      "setup_cause": "阿瓦开局提速，用后手右摆重拳强冲中圈",
+      "setup_cause": "阿瓦开局提速，用大弧度前手左平勾强冲中圈",
       "practical_drill": "对方猛冲时先低头让过首拳，起身双拳贴眉骨锁紧，逼他改轻刺",
       "evidence_refs": [
         "25fps:1506.04s-1507.40s"
       ],
-      "beats": [
+      "verified_facts": [
         {
-          "mode": "step",
-          "start": 1506.04,
-          "end": 1506.36,
-          "play_speed": 0.6,
-          "text": "阿瓦后手右摆猛抡，比沃尔低头潜避。",
-          "show_teaching_point": false,
-          "zoom": null,
-          "annotations": [],
-          "actor": "阿瓦雷兹",
-          "hand": "right",
-          "power_level": "heavy_power"
+          "fact_id": "m1_f1",
+          "start_ms": 1506040,
+          "end_ms": 1506360,
+          "actor": "阿瓦雷兹 / 比沃尔",
+          "action": "lead_hook_and_duck",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹抡出前手左平勾突进，比沃尔低头潜避让过首拳"
         },
         {
-          "mode": "step",
-          "start": 1506.36,
-          "end": 1506.64,
-          "play_speed": 0.6,
-          "text": "顺势跟一记前手左勾近身。",
+          "fact_id": "m1_f2",
+          "start_ms": 1506360,
+          "end_ms": 1506640,
+          "actor": "阿瓦雷兹",
+          "action": "rear_hook",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹顺势补一记后手右勾近身砸向抱架"
+        },
+        {
+          "fact_id": "m1_f3",
+          "start_ms": 1506640,
+          "end_ms": 1507040,
+          "actor": "阿瓦雷兹 / 比沃尔",
+          "action": "high_guard_and_jab",
+          "feet_visible": "not_visible",
+          "description": "比沃尔起身锁紧高抱架，阿瓦雷兹改出左刺拳轻点试探"
+        },
+        {
+          "fact_id": "m1_f4",
+          "start_ms": 1507040,
+          "end_ms": 1507400,
+          "actor": "阿瓦雷兹",
+          "action": "jab_reset",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹再点一记轻左刺复位，未能打穿比沃尔高抱架"
+        }
+      ],
+      "limitations": [
+        "中景机位未完整拍到双方脚部，本段仅拆解可见的上身潜避、出拳顺序与高抱架防守"
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 1506.04,
+          "end": 1506.36,
+          "play_speed": 0.35,
+          "text": "阿瓦左勾猛抡，比沃尔低头躲过。",
+          "fact_ids": [
+            "m1_f1"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
           "actor": "阿瓦雷兹",
           "hand": "left",
+          "power_level": "heavy_power"
+        },
+        {
+          "mode": "slow",
+          "start": 1506.36,
+          "end": 1506.64,
+          "play_speed": 0.35,
+          "text": "紧跟一记右勾近身。",
+          "fact_ids": [
+            "m1_f2"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "阿瓦雷兹",
+          "hand": "right",
           "power_level": "crisp_snap"
         },
         {
-          "mode": "step",
+          "mode": "slow",
           "start": 1506.64,
-          "end": 1506.96,
+          "end": 1507.04,
           "play_speed": 0.6,
-          "text": "比沃尔起身锁死高抱架，阿瓦改用左刺拳轻点测距。",
+          "text": "比沃尔锁高抱架，阿瓦轻刺测距。",
+          "fact_ids": [
+            "m1_f3"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
@@ -79,11 +135,16 @@
           "power_level": "light_probe"
         },
         {
-          "mode": "step",
-          "start": 1506.96,
-          "end": 1507.28,
+          "mode": "slow",
+          "start": 1507.04,
+          "end": 1507.4,
           "play_speed": 0.6,
-          "text": "再轻点一记左刺拳复位。面对猛冲，先躲首拳再锁紧抱架，对手就没法持续发力。",
+          "text": "再点左刺复位，攻势被按住。",
+          "fact_ids": [
+            "m1_f4"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
@@ -94,34 +155,81 @@
       ]
     },
     {
-      "category": "footwork",
-      "title": "撤步轻刺拉开接长刺拳封头",
+      "category": "defense",
+      "title": "后移轻刺拉开接长刺拳封头",
       "start": 1560.28,
       "end": 1562.56,
       "key_time": 1562.4,
       "actor": "比沃尔",
       "techniques": [
-        "小撤步前手左刺拳拉开",
+        "后移拉距配左刺拳",
+        "沉低重心守中路",
         "闪电左刺拳封头"
       ],
-      "narration": "阿瓦大幅俯身摇闪往里钻。比沃尔小撤步，前手左刺拳轻点拉开。缓半拍，阿瓦再次俯身下潜。闪电左刺拳干脆封头。对付低身摇闪，别乱抡大拳，左刺拳就是最好的闸门。",
+      "narration": "阿瓦大幅俯身摇闪往里钻。比沃尔后移拉开，左刺轻点控距。缓半拍，比沃尔沉低重心守住中路。阿瓦刚下潜，闪电左刺干脆封头。",
       "teaching_point": "打摇闪突进别乱抡，左刺拳就是闸门",
       "confidence": "high",
       "enabled": true,
       "zoom": null,
       "replay_normal_after": true,
       "setup_cause": "阿瓦连续大幅度低身摇闪企图钻入内围",
-      "practical_drill": "后撤半步同时点出平直前手刺拳，封住对手起身高度",
+      "practical_drill": "对手低身钻近时保持后移拉距，同时点出平直前手刺拳封住起身路线",
       "evidence_refs": [
         "25fps:1560.28s-1562.56s"
       ],
+      "verified_facts": [
+        {
+          "fact_id": "m2_f1",
+          "start_ms": 1560280,
+          "end_ms": 1560720,
+          "actor": "阿瓦雷兹",
+          "action": "slip_duck",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹大幅俯身低头摇闪试图钻进内围"
+        },
+        {
+          "fact_id": "m2_f2",
+          "start_ms": 1560720,
+          "end_ms": 1561080,
+          "actor": "比沃尔",
+          "action": "jab",
+          "feet_visible": "not_visible",
+          "description": "比沃尔后移拉开上身距离并点出前手左刺拳控距"
+        },
+        {
+          "fact_id": "m2_f3",
+          "start_ms": 1561080,
+          "end_ms": 1562120,
+          "actor": "比沃尔",
+          "action": "level_drop_guard",
+          "feet_visible": "not_visible",
+          "description": "短暂对峙中比沃尔屈膝沉低重心守住中路，阿瓦雷兹保持直立逼近"
+        },
+        {
+          "fact_id": "m2_f4",
+          "start_ms": 1562120,
+          "end_ms": 1562560,
+          "actor": "阿瓦雷兹 / 比沃尔",
+          "action": "duck_and_jab",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹再度俯身下潜，比沃尔闪电点出前手左刺拳迎头封住"
+        }
+      ],
+      "limitations": [
+        "原转播机位为大腿以上中景，未拍到双方脚部，本段仅拆解可见的距离拉开、重心变化与前手左刺拳控制"
+      ],
       "beats": [
         {
-          "mode": "step",
+          "mode": "slow",
           "start": 1560.28,
           "end": 1560.72,
           "play_speed": 0.65,
           "text": "阿瓦大幅俯身摇闪往里钻。",
+          "fact_ids": [
+            "m2_f1"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
@@ -132,9 +240,14 @@
         {
           "mode": "step",
           "start": 1560.72,
-          "end": 1561.0,
-          "play_speed": 0.6,
-          "text": "比沃尔小撤步，前手左刺拳轻点拉开。",
+          "end": 1561.08,
+          "play_speed": 0.35,
+          "text": "比沃尔后移拉开，左刺轻点控距。",
+          "fact_ids": [
+            "m2_f2"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
@@ -143,24 +256,34 @@
           "power_level": "light_probe"
         },
         {
-          "mode": "step",
-          "start": 1561.0,
-          "end": 1562.24,
+          "mode": "slow",
+          "start": 1561.08,
+          "end": 1562.12,
           "play_speed": 0.85,
-          "text": "缓半拍，阿瓦再次俯身下潜。",
+          "text": "缓半拍，比沃尔沉低重心守住中路。",
+          "fact_ids": [
+            "m2_f3"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
-          "actor": "阿瓦雷兹",
+          "actor": "比沃尔",
           "hand": "none",
           "power_level": "defense_move"
         },
         {
           "mode": "step",
-          "start": 1562.24,
-          "end": 1562.4,
-          "play_speed": 0.55,
-          "text": "闪电左刺拳干脆封头。对付低身摇闪，别乱抡大拳，左刺拳就是最好的闸门。",
+          "start": 1562.12,
+          "end": 1562.56,
+          "play_speed": 0.35,
+          "text": "阿瓦刚下潜，闪电左刺干脆封头。",
+          "fact_ids": [
+            "m2_f4"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
@@ -171,37 +294,92 @@
       ]
     },
     {
-      "category": "counter",
-      "title": "左刺轻探、右勾击腹、右手顶架封视线藏左勾，比沃尔贴额立反左刺",
+      "category": "defense",
+      "title": "左刺轻探、左勾扫肋、左手顶架接右直，比沃尔收紧高抱架应对",
       "start": 1600.76,
       "end": 1602.72,
       "key_time": 1602.36,
       "actor": "阿瓦雷兹 / 比沃尔",
       "techniques": [
         "左刺拳轻探",
-        "右手重勾拳扫肋",
-        "右手顶架封视线",
-        "左手平勾偷打",
-        "贴额卸力接左刺反击"
+        "左手重勾拳扫肋",
+        "左手顶架封视线",
+        "后手右直砸抱架",
+        "双拳贴额高抱架防守"
       ],
-      "narration": "阿瓦先伸左刺拳轻探抱架。沉身转胯，右手重勾拳发力扫肋。右手直接贴住额头抱架，伸臂封挡视线。借着遮挡，冷脆甩出左手平勾。比沃尔双拳贴额卸力，立刻回敬左刺拳反击。不被假动作骗开抱架，反击才快。",
-      "teaching_point": "右手顶架封视线，左手平勾才是杀招",
+      "narration": "阿瓦先伸左刺轻探抱架。沉身转胯，左手重勾狠扫肋部。左手直接贴住额头，伸臂顶架封视线。紧接着甩出后手右直砸抱架。比沃尔双拳贴额，稳稳护住头部。",
+      "teaching_point": "面对顶架接后手重拳，观察如何收紧高抱架",
       "confidence": "high",
       "enabled": true,
       "zoom": null,
       "replay_normal_after": true,
-      "setup_cause": "阿瓦近距离用左手量距，右手勾拳打腹后立刻改成顶架遮挡",
-      "practical_drill": "右手贴额封住对手视线再出左手勾；防守方双拳贴额不悬空，抓收拳立刻点刺",
+      "setup_cause": "阿瓦近距离先左刺量距、左勾扫肋，再改用左手顶架封视线接后手右直",
+      "practical_drill": "练习近身组合防守时，注意观察如何保持双拳贴额的高抱架姿态应对连击",
       "evidence_refs": [
         "25fps:1600.76s-1602.72s"
       ],
+      "verified_facts": [
+        {
+          "fact_id": "m3_f1",
+          "start_ms": 1600760,
+          "end_ms": 1601080,
+          "actor": "阿瓦雷兹",
+          "action": "jab",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹先伸前手左刺拳轻探比沃尔高抱架"
+        },
+        {
+          "fact_id": "m3_f2",
+          "start_ms": 1601080,
+          "end_ms": 1601600,
+          "actor": "阿瓦雷兹",
+          "action": "lead_body_hook",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹沉身转胯抡出左手重勾拳扫击比沃尔肋部"
+        },
+        {
+          "fact_id": "m3_f3",
+          "start_ms": 1601600,
+          "end_ms": 1602200,
+          "actor": "阿瓦雷兹",
+          "action": "frame_post",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹伸直左手直接贴住比沃尔额头抱架并驻留封挡视线"
+        },
+        {
+          "fact_id": "m3_f4",
+          "start_ms": 1602200,
+          "end_ms": 1602440,
+          "actor": "阿瓦雷兹",
+          "action": "rear_straight",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹顺势甩出后手右直拳砸向比沃尔高抱架"
+        },
+        {
+          "fact_id": "m3_f5",
+          "start_ms": 1602440,
+          "end_ms": 1602720,
+          "actor": "比沃尔",
+          "action": "high_guard_hold",
+          "feet_visible": "not_visible",
+          "description": "比沃尔全程双拳紧贴额头维持高抱架护住头部，本窗口内未见清晰反击出拳"
+        }
+      ],
+      "limitations": [
+        "近景机位无脚部画面且前景有围绳遮挡，1602.44s-1602.72s 仅确认比沃尔维持双拳贴额高抱架，不作反击出拳或受力大小断言"
+      ],
       "beats": [
         {
-          "mode": "step",
+          "mode": "slow",
           "start": 1600.76,
-          "end": 1601.0,
+          "end": 1601.08,
           "play_speed": 0.55,
-          "text": "阿瓦先伸左刺拳轻探抱架。",
+          "text": "阿瓦先伸左刺轻探抱架。",
+          "fact_ids": [
+            "m3_f1"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
@@ -210,102 +388,173 @@
           "power_level": "light_probe"
         },
         {
-          "mode": "step",
-          "start": 1601.0,
-          "end": 1601.52,
+          "mode": "slow",
+          "start": 1601.08,
+          "end": 1601.6,
           "play_speed": 0.6,
-          "text": "沉身转胯，右手重勾拳发力扫肋。",
+          "text": "沉身转胯，左手重勾狠扫肋部。",
+          "fact_ids": [
+            "m3_f2"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
           "actor": "阿瓦雷兹",
-          "hand": "right",
+          "hand": "left",
           "power_level": "heavy_power"
         },
         {
-          "mode": "step",
-          "start": 1601.52,
-          "end": 1602.16,
+          "mode": "slow",
+          "start": 1601.6,
+          "end": 1602.2,
           "play_speed": 0.65,
-          "text": "右手直接贴住额头抱架，伸臂封挡视线。",
+          "text": "左手直接贴住额头，伸臂顶架封视线。",
+          "fact_ids": [
+            "m3_f3"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
           "actor": "阿瓦雷兹",
-          "hand": "right",
+          "hand": "left",
           "power_level": "feint_post"
         },
         {
           "mode": "step",
-          "start": 1602.16,
-          "end": 1602.36,
-          "play_speed": 0.55,
-          "text": "借着遮挡，冷脆甩出左手平勾。",
+          "start": 1602.2,
+          "end": 1602.44,
+          "play_speed": 0.3,
+          "text": "紧接着甩出后手右直砸抱架。",
+          "fact_ids": [
+            "m3_f4"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
           "actor": "阿瓦雷兹",
-          "hand": "left",
+          "hand": "right",
           "power_level": "crisp_snap"
         },
         {
-          "mode": "step",
-          "start": 1602.36,
-          "end": 1602.64,
-          "play_speed": 0.55,
-          "text": "比沃尔双拳贴额卸力，立刻回敬左刺拳反击。不被假动作骗开抱架，反击才快。",
+          "mode": "slow",
+          "start": 1602.44,
+          "end": 1602.72,
+          "play_speed": 0.3,
+          "text": "比沃尔双拳贴额，稳稳护住头部。",
+          "fact_ids": [
+            "m3_f5"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
           "actor": "比沃尔",
-          "hand": "left",
-          "power_level": "crisp_snap"
+          "hand": "none",
+          "power_level": "defense_move"
         }
       ]
     },
     {
       "category": "ring_control",
-      "title": "蓝角前手假动作骗弯腰，双击左刺点控接右直封角",
+      "title": "蓝角高架稳压等起身，三连左刺点控封角",
       "start": 1651.48,
       "end": 1653.8,
-      "key_time": 1653.72,
+      "key_time": 1653.68,
       "actor": "比沃尔",
       "techniques": [
-        "左拳假动作骗弯腰",
-        "两记左刺拳点控",
-        "后手右直拳封角"
+        "蓝角高架稳压",
+        "连续左刺拳点控",
+        "第三记左刺跟进封角"
       ],
-      "narration": "逼进蓝角，左拳假动作骗出深弯腰。等他起身站定，第一记左刺拳轻点测距。紧接第二记左刺拳点开抱架。最后跟上后手右直拳封住蓝角。收官十秒先点控再打实拳，稳稳抢下印象分。",
-      "teaching_point": "收官十秒先点控再打实拳抢分",
+      "narration": "阿瓦退进蓝角弯腰闪躲，比沃尔高架稳压。等他起身站定，第一记左刺轻点测距。紧接第二记左刺点开抱架。第三记左刺再送出，稳稳封住蓝角。",
+      "teaching_point": "收官十秒高架稳压，三连左刺控距封角",
       "confidence": "high",
       "enabled": true,
       "zoom": null,
       "replay_normal_after": true,
-      "setup_cause": "阿瓦回合末体能下滑，被一步步逼进蓝角矮身摇闪",
-      "practical_drill": "最后十秒先用假动作耗掉对手摇闪，起身两次点控再补后手直拳封角",
+      "setup_cause": "阿瓦回合末退入蓝角弯腰闪躲，比沃尔高架贴近耐心抓起身节点",
+      "practical_drill": "最后十秒对手退角弯腰时不急于乱抡，等起身用连续前手左刺稳稳点控封角",
       "evidence_refs": [
         "25fps:1651.48s-1653.80s"
       ],
+      "verified_facts": [
+        {
+          "fact_id": "m4_f1",
+          "start_ms": 1651480,
+          "end_ms": 1652120,
+          "actor": "比沃尔 / 阿瓦雷兹",
+          "action": "corner_pressure",
+          "feet_visible": "visible",
+          "description": "阿瓦雷兹退入蓝角弯腰低头闪躲，比沃尔保持高抱架沉稳贴近施压"
+        },
+        {
+          "fact_id": "m4_f2",
+          "start_ms": 1652120,
+          "end_ms": 1653160,
+          "actor": "比沃尔",
+          "action": "jab",
+          "feet_visible": "visible",
+          "description": "等阿瓦雷兹起身架起防守后，比沃尔点出第一记前手左刺拳测距"
+        },
+        {
+          "fact_id": "m4_f3",
+          "start_ms": 1653160,
+          "end_ms": 1653440,
+          "actor": "比沃尔",
+          "action": "jab",
+          "feet_visible": "visible",
+          "description": "比沃尔紧接点出第二记前手左刺拳点开抱架"
+        },
+        {
+          "fact_id": "m4_f4",
+          "start_ms": 1653440,
+          "end_ms": 1653800,
+          "actor": "比沃尔",
+          "action": "jab",
+          "feet_visible": "visible",
+          "description": "比沃尔右手始终护在下巴前，连续送出第三记前手左刺拳将阿瓦雷兹封在蓝角"
+        }
+      ],
+      "limitations": [
+        "1651.48s 起始时阿瓦雷兹已开始前倾弯腰，不作前手假动作诱发俯身的因果断言；1653.44s-1653.80s 确认比沃尔为第三记左刺，右拳全程留守面前"
+      ],
       "beats": [
         {
-          "mode": "step",
+          "mode": "slow",
           "start": 1651.48,
           "end": 1652.12,
           "play_speed": 0.65,
-          "text": "逼进蓝角，左拳假动作骗出深弯腰。",
+          "text": "阿瓦退进蓝角弯腰闪躲，比沃尔高架稳压。",
+          "fact_ids": [
+            "m4_f1"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
           "actor": "比沃尔",
-          "hand": "left",
-          "power_level": "feint_post"
+          "hand": "none",
+          "power_level": "defense_move"
         },
         {
-          "mode": "step",
+          "mode": "slow",
           "start": 1652.12,
           "end": 1653.16,
           "play_speed": 0.7,
-          "text": "等他起身站定，第一记左刺拳轻点测距。",
+          "text": "等他起身站定，第一记左刺轻点测距。",
+          "fact_ids": [
+            "m4_f2"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
@@ -317,8 +566,13 @@
           "mode": "step",
           "start": 1653.16,
           "end": 1653.44,
-          "play_speed": 0.55,
-          "text": "紧接第二记左刺拳点开抱架。",
+          "play_speed": 0.35,
+          "text": "紧接第二记左刺点开抱架。",
+          "fact_ids": [
+            "m4_f3"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
@@ -329,14 +583,19 @@
         {
           "mode": "step",
           "start": 1653.44,
-          "end": 1653.72,
-          "play_speed": 0.55,
-          "text": "最后跟上后手右直拳封住蓝角。收官十秒先点控再打实拳，稳稳抢下印象分。",
+          "end": 1653.8,
+          "play_speed": 0.35,
+          "text": "第三记左刺再送出，稳稳封住蓝角。",
+          "fact_ids": [
+            "m4_f4"
+          ],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
           "show_teaching_point": false,
           "zoom": null,
           "annotations": [],
           "actor": "比沃尔",
-          "hand": "right",
+          "hand": "left",
           "power_level": "crisp_snap"
         }
       ]
@@ -377,11 +636,11 @@
     },
     {
       "start": 1622.5,
-      "text": "看围绳边这段缠斗，阿瓦猛攻两分钟后呼吸明显变重，出完大摆拳脚下跟进慢了半拍。"
+      "text": "看围绳边这段缠斗，阿瓦猛攻两分钟后体能消耗不小，出完大摆拳衔接也慢了半拍。"
     },
     {
       "start": 1637.5,
-      "text": "比沃尔敏锐察觉到了体能拐点，最后二十秒突然主动前压，直接把阿瓦往蓝角赶。"
+      "text": "进入最后二十秒，比沃尔突然提速主动前压，直接把阿瓦往蓝角赶。"
     }
   ]
 }

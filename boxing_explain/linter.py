@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 
 from .schemas import LintIssue, RoundAnalysis, RoundPhysicalFacts
+from .quality import FOOTWORK_RE, MAX_ACTION_HOLD, beat_evidence_issues
 from .verify import check_analysis_alignment
 
 _POLYPHONE_RULES: list[tuple[re.Pattern[str], str, str]] = [
@@ -270,6 +271,17 @@ def lint_analysis(
             for b_idx, b in enumerate(m.beats, 1):
                 b_loc = f"{loc}.beat[{b_idx}]"
                 issues.extend(_lint_text(b.text, b_loc))
+                issues.extend(beat_evidence_issues(b, m.verified_facts, b_loc, strict=bool(m.manifest_id or m.verified_facts)))
+                if FOOTWORK_RE.search(b.text) and m.zoom is not None and b.zoom is None and m.zoom.scale > 1.01:
+                    issues.append(LintIssue(severity="error", code="FOOTWORK_CROP", location=b_loc,
+                                            message="步法分拍继承了整段局部裁剪", suggestion="取消裁剪并复核全景脚部证据"))
+                if b.mode == "step" and b.end is not None:
+                    chars = len(re.sub(r"[\W_]", "", b.text))
+                    estimated_hold = chars / max(1.0, est_cps) + .22 - (b.end - b.start) / b.play_speed
+                    if estimated_hold > MAX_ACTION_HOLD:
+                        issues.append(LintIssue(severity="error", code="STEP_TEXT_TOO_LONG", location=b_loc,
+                            message=f"预计定格 {estimated_hold:.1f}s，超过 {MAX_ACTION_HOLD}s；台词长于动作窗口",
+                            suggestion="只保留单一动作短句；把通用总结移到连续慢放或片尾，不要截断配音"))
                 if len(b.annotations) > 2:
                     issues.append(
                         LintIssue(

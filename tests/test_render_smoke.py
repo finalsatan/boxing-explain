@@ -114,7 +114,7 @@ def test_full_round_render_and_audit_smoke(tmp_path: Path, monkeypatch):
 
     # 4) 回归校验：原速段 1 中 live_01 (0.5-2.3s) 与 live_02 (6.5-8.3s) 之间 3.5-5.5s 必须是安静间隙
     #    证明 loudnorm + adelay 没有把第二条语音挤到开头叠话
-    live1_mp4 = round_dir / "parts" / "01a_live.mp4"
+    live1_mp4 = round_dir / "renders" / "landscape" / "parts" / "01a_live.mp4"
     e = audio_energy(live1_mp4, hop=0.5)
     assert e[2] > -24.0, f"live_01 应在 ~1.0s 发声，实际 {e[2]:.1f} dB"
     assert e[8] < -35.0 and e[9] < -35.0, f"4.0-5.0s 间隙应安静无叠话，实际 {e[8]:.1f}, {e[9]:.1f} dB"
@@ -123,7 +123,7 @@ def test_full_round_render_and_audit_smoke(tmp_path: Path, monkeypatch):
     # 5) 跑一遍 audit_video.py 确认审核脚本对新成片完全兼容
     audit_script = Path(".agents/skills/boxing-video-review/scripts/audit_video.py")
     proc = subprocess.run([sys.executable, str(audit_script), str(round_dir)], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode == 1, "未实听/目检时不得返回验收成功"
     assert "分辨率: 1920x1080" in proc.stdout
     assert "疑似吞尾字" not in proc.stdout
 
@@ -215,7 +215,7 @@ def test_vertical_round_render_and_audit_smoke(tmp_path: Path, monkeypatch):
     assert duration(out_video) > 18.0
 
     # 验证音频时序与能量正常
-    live1_mp4 = round_dir / "parts" / "01a_live.mp4"
+    live1_mp4 = round_dir / "renders" / "vertical" / "parts" / "01a_live.mp4"
     e = audio_energy(live1_mp4, hop=0.5)
     assert e[2] > -24.0
     assert e[8] < -35.0 and e[9] < -35.0
@@ -236,6 +236,6 @@ def test_vertical_round_render_and_audit_smoke(tmp_path: Path, monkeypatch):
 
     audit_script = Path(".agents/skills/boxing-video-review/scripts/audit_video.py")
     proc = subprocess.run([sys.executable, str(audit_script), str(round_dir)], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode == 1, "未实听/目检时不得返回验收成功"
     assert "分辨率: 1080x1920" in proc.stdout
     assert "疑似吞尾字" not in proc.stdout
