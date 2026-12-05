@@ -53,7 +53,7 @@ __all__ = [
 ]
 
 #: 指标实现版本：实现改动导致数值不可比时必须递增（17.1 内容寻址的一部分）
-METRICS_VERSION = "boxing-eval-metrics@1"
+METRICS_VERSION = "boxing-eval-metrics@2"
 DATASET_SCHEMA_VERSION = "1.0"
 
 #: 仓库内冻结种子基准目录（数据集相对仓库根，运行目录无关）
@@ -85,6 +85,7 @@ GATE_FACT_SUPPORT = 0.85
 GATE_FACT_CONTRADICTION = 0.05
 GATE_ABSTAIN_ON_OCCLUDED = 0.80
 GATE_JUDGEABLE_COVERAGE = 0.65
+GATE_HAND_ACCURACY = 0.85
 
 _EPS = 1e-9
 
@@ -482,8 +483,8 @@ def compute_metrics(
     if verdicts:
         fact_support_rate = verdicts.count("supported") / len(verdicts)
         fact_contradiction_rate = verdicts.count("contradicted") / len(verdicts)
-    else:  # 没有任何事实主张：按「不产生错误主张」处理（17.2 分别报告支持率与矛盾率）
-        fact_support_rate = 1.0
+    else:  # 失败关闭：没有任何事实主张时支持率记 0.0，避免全弃权绕过 AC-07 门禁
+        fact_support_rate = 0.0
         fact_contradiction_rate = 0.0
 
     evidence_valid = 0
@@ -500,6 +501,7 @@ def compute_metrics(
     )
     judgeable_coverage_rate = covered / len(judged) if judged else 0.0
     evidence_validity_rate = evidence_valid / len(cases) if cases else 0.0
+    hand_accuracy = (hand_correct / hand_total) if hand_total else 1.0
 
     metrics = EvalMetrics(
         recall_at_k=round(recall_at_k, 6),
@@ -509,7 +511,7 @@ def compute_metrics(
         unknown_action_rate=(
             round(unknown_predictions / len(judged), 6) if judged else 0.0
         ),
-        hand_accuracy=round(hand_correct / hand_total, 6) if hand_total else 1.0,
+        hand_accuracy=round(hand_accuracy, 6),
         fact_support_rate=round(fact_support_rate, 6),
         fact_contradiction_rate=round(fact_contradiction_rate, 6),
         abstain_accuracy_on_occluded=round(abstain_accuracy_on_occluded, 6),
@@ -526,6 +528,7 @@ def compute_metrics(
                 abstain_accuracy_on_occluded >= GATE_ABSTAIN_ON_OCCLUDED - _EPS
                 and judgeable_coverage_rate >= GATE_JUDGEABLE_COVERAGE - _EPS
             ),
+            "AC-09_hand_chirality": hand_accuracy >= GATE_HAND_ACCURACY - _EPS,
         },
         error_breakdown=breakdown,
     )

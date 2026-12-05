@@ -22,6 +22,7 @@ CJK_FONT_CANDIDATES = [
 ]
 
 
+@lru_cache(maxsize=1)
 def cjk_font() -> str:
     for p in CJK_FONT_CANDIDATES:
         if Path(p).exists():

@@ -30,6 +30,9 @@ _POLYPHONE_RULES: list[tuple[re.Pattern[str], str, str]] = [
 _LEADING_SIGH_RE = re.compile(r"^\s*[哎唉诶啊][，,！!、\s]?")
 _MULTI_EXCL_RE = re.compile(r"[！!]{2,}")
 _CLAUSE_SPLIT_RE = re.compile(r"[，。！？；、：,.!?;:\s]+")
+_SPATIAL_DEIXIS_RE = re.compile(
+    r"(右下角|左下角|右上角|左上角|屏幕角落|屏幕上亮出|屏幕亮出|刚弹出来|刚弹出|刚打出)"
+)
 
 # ---- 强门禁词表（反浮夸 + 防左右颠倒）----
 _HEAVY_POWER_WORDS = (
@@ -39,10 +42,12 @@ _HEAVY_POWER_WORDS = (
 _SOFT_POWER_LEVELS = ("feint_post", "light_probe", "defense_move")
 _FAINT_HIT_WORDS = ("硬砸", "打中", "重重", "砸在")
 _RIGHT_HAND_WORDS = (
-    "右直", "右手", "右摆", "右勾", "右拳", "右重拳", "后手直拳", "后手重拳", "后手摆拳",
+    "右直", "右手", "右摆", "右勾", "右拳", "右重拳",
+    "后手直拳", "后手重拳", "后手摆拳", "后手勾", "后手上勾", "后手追击",
 )
 _LEFT_HAND_WORDS = (
-    "左直", "左手", "左摆", "左勾", "左拳", "左刺", "前手刺拳", "前手左", "前手虚探", "前手轻刺",
+    "左直", "左手", "左摆", "左勾", "左拳", "左刺",
+    "前手刺拳", "前手左", "前手虚探", "前手轻刺", "前手摆拳", "前手上勾",
 )
 
 
@@ -138,7 +143,22 @@ def _lint_beat_physics(b, location: str) -> list[LintIssue]:
                 )
             )
 
-    if b.hand == "left":
+    if b.hand == "unknown" or b.hand_verified is False:
+        specific_hits = _hits(text, _LEFT_HAND_WORDS) + _hits(text, _RIGHT_HAND_WORDS)
+        if specific_hits:
+            issues.append(
+                LintIssue(
+                    severity="error",
+                    code="UNVERIFIED_HAND_SPECIFICITY",
+                    location=location,
+                    message=(
+                        f"手性未确认（hand={b.hand}, hand_verified={b.hand_verified}），"
+                        f"台词却出现明确左右/前后手词 {specific_hits}：「{text[:26]}」"
+                    ),
+                    suggestion="在完成逐帧手性核验前降级为中性描述（如「直拳」「摆拳」「勾拳」），或核验后补齐 hand 与 hand_verified=True",
+                )
+            )
+    elif b.hand == "left":
         hits = _hits(text, _RIGHT_HAND_WORDS)
         if hits:
             issues.append(
@@ -227,6 +247,19 @@ def _lint_beat_against_facts(
                 suggestion="目检 facts/moment_XX_slow8x.mp4 与 1.0x 原声切片后复核拳重描述",
             )
         )
+    if bf.dominant_hand in ("left", "right") and b.hand in ("left", "right") and bf.dominant_hand != b.hand:
+        issues.append(
+            LintIssue(
+                severity="error",
+                code="FACT_HAND_CONFLICT",
+                location=location,
+                message=(
+                    f"实测主导运动手别 dominant_hand={bf.dominant_hand}，但脚本标注 hand={b.hand}，"
+                    f"疑似左右手写反"
+                ),
+                suggestion="复核逐帧画面与 facts/moment_XX_slow8x.mp4 后修正 hand 与台词手别",
+            )
+        )
     return issues
 
 
@@ -250,7 +283,33 @@ def lint_analysis(
         )
 
     for idx, line in enumerate(analysis.commentary, 1):
-        issues.extend(_lint_text(line.text, f"commentary[{idx}]@{line.start:.1f}s"))
+        c_loc = f"commentary[{idx}]@{line.start:.1f}s"
+        issues.extend(_lint_text(line.text, c_loc))
+        if _SPATIAL_DEIXIS_RE.search(line.text) and line.visual_anchor_ms is None:
+            issues.append(
+                LintIssue(
+                    severity="error",
+                    code="UNANCHORED_SPATIAL_DEIXIS",
+                    location=c_loc,
+                    message=f"伴随解说指向屏幕角落/转播弹窗但未绑定 visual_anchor_ms：「{line.text[:28]}」",
+                    suggestion="先核验转播 HUD 出现区间并填写 visual_anchor_ms，或改用 stat_card / 移除屏幕指向词",
+                )
+            )
+        if line.visual_anchor_ms is not None:
+            a0, a1 = line.visual_anchor_ms
+            if not (a0 < a1 and (a0 / 1000.0 - 0.5) <= line.start <= (a1 / 1000.0)):
+                issues.append(
+                    LintIssue(
+                        severity="error",
+                        code="ANCHOR_OUT_OF_RANGE",
+                        location=c_loc,
+                        message=(
+                            f"伴随解说起播时间 {line.start:.2f}s 超出 visual_anchor_ms=({a0}, {a1}) "
+                            f"允许范围 [{a0 / 1000.0 - 0.5:.2f}s, {a1 / 1000.0:.2f}s]"
+                        ),
+                        suggestion="确保 a0 < a1 且 a0/1000 - 0.5 <= line.start <= a1/1000",
+                    )
+                )
 
     for m_idx, m in enumerate(analysis.moments, 1):
         if not m.enabled:

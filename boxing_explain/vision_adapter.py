@@ -533,16 +533,19 @@ class StructuredVisionModel:
             return None
         return self.cache_dir / f"{cache_key}.json"
 
-    def _read_cache(self, prep: _PreparedRequest) -> BaseModel | None:
-        path = self._cache_path(prep.cache_key)
+    def _read_cache_by_key(self, cache_key: str, schema: type[T]) -> T | None:
+        path = self._cache_path(cache_key)
         if path is None or not path.is_file():
             return None
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            return prep.schema.model_validate(data["parsed"])
+            return schema.model_validate(data["parsed"])
         except (json.JSONDecodeError, KeyError, TypeError, ValidationError, OSError):
             # 缓存损坏视为未命中，绝不冒险复用
             return None
+
+    def _read_cache(self, prep: _PreparedRequest) -> BaseModel | None:
+        return self._read_cache_by_key(prep.cache_key, prep.schema)
 
     def _write_cache(self, prep: _PreparedRequest, parsed: BaseModel) -> None:
         path = self._cache_path(prep.cache_key)
@@ -590,9 +593,24 @@ class StructuredVisionModel:
     # -------- 主入口
     def analyze_structured(self, req: VisionRequest, schema: type[T]) -> VisionResult[T]:
         self._check_capabilities(req)
-        prep = self._prepare(req, schema)
+        if self.cache_dir is not None and all(img.sha256 for img in req.images):
+            fast_key = _cache_key(
+                self.model_id, req, schema, [img.sha256 for img in req.images if img.sha256]
+            )
+            cached = self._read_cache_by_key(fast_key, schema)
+            if cached is not None:
+                self.ledger.record_cache_hit()
+                return VisionResult(
+                    parsed=cached,
+                    model_id=self.model_id,
+                    provider_request_id=None,
+                    usage=Usage(estimated=True),
+                    cached=True,
+                    cache_key=fast_key,
+                )
 
-        cached = self._read_cache(prep)
+        prep = self._prepare(req, schema)
+        cached = self._read_cache_by_key(prep.cache_key, schema)
         if cached is not None:
             self.ledger.record_cache_hit()
             return VisionResult(

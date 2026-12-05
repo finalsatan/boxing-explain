@@ -213,6 +213,7 @@ def test_reference_predictions_pass_all_four_gates() -> None:
         "AC-06_recall_at_k",
         "AC-07_fact_reliability",
         "AC-08_uncertainty_and_coverage",
+        "AC-09_hand_chirality",
     }
     assert all(metrics.gates_passed.values()), metrics.gates_passed
 
@@ -343,6 +344,16 @@ def test_abstain_gate_fails_when_dataset_has_no_occluded_case() -> None:
     metrics, _ = compute_metrics([case], [_gold()], [_pred(candidates=[_cand(1_000, 4_000)])])
     assert metrics.abstain_accuracy_on_occluded == 0.0
     assert metrics.gates_passed["AC-08_uncertainty_and_coverage"] is False
+
+
+def test_empty_verdicts_fail_closed_ac07_gate() -> None:
+    case = _case()
+    metrics, _ = compute_metrics(
+        [case], [_gold()], [_pred(candidates=[_cand(1_000, 4_000)], verdicts=[])]
+    )
+    assert metrics.fact_support_rate == 0.0
+    assert metrics.fact_contradiction_rate == 0.0
+    assert metrics.gates_passed["AC-07_fact_reliability"] is False
 
 
 # ---------------------------------------------------------------- 4. 遮挡幻觉拦截

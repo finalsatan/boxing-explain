@@ -16,6 +16,11 @@ dependencies = [
 dev = [
     "pytest>=8",
 ]
+pose = [
+    "rtmlib",
+    "onnxruntime",
+    "opencv-python-headless",
+]
 
 [project.scripts]
 boxing-explain = "boxing_explain.cli:main"

@@ -136,17 +136,28 @@ def _split_display_lines(text: str, max_chars: int = 22) -> list[str]:
     return final or [text.strip()]
 
 
-def _snap_to_pauses(audio_path: Path, approx_cuts: list[float], total_dur: float) -> list[float]:
+def _snap_to_pauses(
+    audio_path: Path | None,
+    approx_cuts: list[float],
+    total_dur: float,
+    *,
+    pcm_audio: tuple[np.ndarray, int] | None = None,
+) -> list[float]:
     """用音频短时能量包络，把估算的字幕切换点吸附到真实的说话换气停顿处。"""
     if not approx_cuts:
         return []
-    sr = 8000
     hop_s = 0.04
-    raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"],
-        capture_output=True, check=True,
-    ).stdout
-    pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    if pcm_audio is not None:
+        pcm, sr = pcm_audio
+    else:
+        if audio_path is None:
+            return approx_cuts
+        sr = 8000
+        raw = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"],
+            capture_output=True, check=True,
+        ).stdout
+        pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
     n = int(sr * hop_s)
     if len(pcm) < n * 4:
         return approx_cuts
@@ -180,6 +191,8 @@ def _align_subtitles(
     total_dur: float,
     boundaries: list[tuple[float, float, str]],
     audio_path: Path | None = None,
+    *,
+    pcm_audio: tuple[np.ndarray, int] | None = None,
 ) -> list[SubtitleSpan]:
     """将短句列表与 TTS 时间边界对齐；无词级边界时结合标点权重与音频换气停顿吸附。"""
     lines = _split_display_lines(text)
@@ -233,7 +246,11 @@ def _align_subtitles(
         acc += usable * (w / total_w)
         approx_cuts.append(acc)
 
-    cuts = _snap_to_pauses(audio_path, approx_cuts, total_dur) if audio_path else approx_cuts
+    cuts = (
+        _snap_to_pauses(audio_path, approx_cuts, total_dur, pcm_audio=pcm_audio)
+        if (audio_path or pcm_audio is not None)
+        else approx_cuts
+    )
     points = [0.08, *cuts, round(total_dur, 3)]
     spans = []
     for ln, s_t, e_t in zip(lines, points[:-1], points[1:]):
@@ -582,26 +599,50 @@ def _write_narration_meta(
     text: str,
     dur: float,
     subs: list[SubtitleSpan],
+    active_dur: float | None = None,
+    tail_db: float | None = None,
 ) -> NarrationClip:
     meta_path = out_mp3.with_suffix(".subs.json")
+    payload: dict = {
+        "backend": backend,
+        "fingerprint": fp,
+        "voice": voice,
+        "rate": rate if backend == "edge" else None,
+        "instruct": instruct if backend == "qwen3" else None,
+        "text": text,
+        "duration": round(dur, 3),
+        "subtitles": [asdict(s) for s in subs],
+    }
+    if active_dur is not None:
+        payload["active_duration"] = round(active_dur, 4)
+    if tail_db is not None:
+        payload["tail_db"] = tail_db
     meta_path.write_text(
-        json.dumps(
-            {
-                "backend": backend,
-                "fingerprint": fp,
-                "voice": voice,
-                "rate": rate if backend == "edge" else None,
-                "instruct": instruct if backend == "qwen3" else None,
-                "text": text,
-                "duration": round(dur, 3),
-                "subtitles": [asdict(s) for s in subs],
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
+        json.dumps(payload, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     return NarrationClip(audio_path=out_mp3, duration=dur, subtitles=subs)
+
+
+def _resolve_backend(backend: str | None, ref_audio: Path | str | None) -> str:
+    req_backend = (backend or os.environ.get("BOXING_EXPLAIN_TTS_BACKEND", "auto")).lower()
+    if req_backend == "auto":
+        has_qwen = find_local_qwen_base_tts_model() if ref_audio is not None else find_local_qwen_tts_model()
+        return "qwen3" if has_qwen else "edge"
+    return req_backend
+
+
+def _resolve_voice_and_extra(
+    req_backend: str,
+    voice: str | None,
+    rate: str,
+    instruct: str,
+    ref_audio: Path | str | None,
+    ref_text: str | None,
+) -> tuple[str, str]:
+    if req_backend == "qwen3":
+        return _resolve_qwen_voice_and_extra(voice, instruct, ref_audio, ref_text)
+    return (voice or DEFAULT_EDGE_VOICE), rate
 
 
 def synthesize(
@@ -618,26 +659,19 @@ def synthesize(
 ) -> NarrationClip:
     """合成一段中文解说并缓存音频与时间戳。"""
     meta_path = out_mp3.with_suffix(".subs.json")
-    req_backend = (backend or os.environ.get("BOXING_EXPLAIN_TTS_BACKEND", "auto")).lower()
+    raw_backend = (backend or os.environ.get("BOXING_EXPLAIN_TTS_BACKEND", "auto")).lower()
 
-    # 解析实际后端：如未显式指定，优先看缓存是否已存在或本地 Qwen3-TTS 是否可用
-    if req_backend == "auto":
-        if not force and ref_audio is None and out_mp3.exists() and meta_path.exists():
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            cached_backend = meta.get("backend", "edge")
-            if meta.get("text") == text and (voice is None or meta.get("voice") == voice):
-                subs = [SubtitleSpan(**s) for s in meta["subtitles"]]
-                return NarrationClip(audio_path=out_mp3, duration=float(meta["duration"]), subtitles=subs)
-            req_backend = cached_backend
-        if req_backend == "auto":
-            has_qwen = find_local_qwen_base_tts_model() if ref_audio is not None else find_local_qwen_tts_model()
-            req_backend = "qwen3" if has_qwen else "edge"
+    # auto 模式下先用完整指纹核对既有缓存，避免跳过 rate / instruct 变更检测
+    if raw_backend == "auto" and not force and ref_audio is None and out_mp3.exists() and meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        cached_backend = str(meta.get("backend", "edge")).lower()
+        c_voice, c_extra = _resolve_voice_and_extra(cached_backend, voice, rate, instruct, ref_audio, ref_text)
+        if meta.get("fingerprint") == _fingerprint(cached_backend, text, c_voice, c_extra):
+            subs = [SubtitleSpan(**s) for s in meta["subtitles"]]
+            return NarrationClip(audio_path=out_mp3, duration=float(meta["duration"]), subtitles=subs)
 
-    if req_backend == "qwen3":
-        actual_voice, extra = _resolve_qwen_voice_and_extra(voice, instruct, ref_audio, ref_text)
-    else:
-        actual_voice = voice or DEFAULT_EDGE_VOICE
-        extra = rate
+    req_backend = _resolve_backend(raw_backend, ref_audio)
+    actual_voice, extra = _resolve_voice_and_extra(req_backend, voice, rate, instruct, ref_audio, ref_text)
 
     fp = _fingerprint(req_backend, text, actual_voice, extra)
     if not force and out_mp3.exists() and meta_path.exists():
@@ -672,6 +706,7 @@ def synthesize(
 
     dur = probe_duration(out_mp3)
     subs = _align_subtitles(text, dur, boundaries, audio_path=out_mp3)
+    active_dur, tail_db = _probe_audio_metrics(out_mp3, dur)
     return _write_narration_meta(
         out_mp3,
         backend=req_backend,
@@ -682,6 +717,8 @@ def synthesize(
         text=text,
         dur=dur,
         subs=subs,
+        active_dur=active_dur,
+        tail_db=tail_db,
     )
 
 
@@ -765,10 +802,7 @@ def synthesize_batch(
     if not items:
         return []
 
-    req_backend = (backend or os.environ.get("BOXING_EXPLAIN_TTS_BACKEND", "auto")).lower()
-    if req_backend == "auto":
-        has_qwen = find_local_qwen_base_tts_model() if ref_audio is not None else find_local_qwen_tts_model()
-        req_backend = "qwen3" if has_qwen else "edge"
+    req_backend = _resolve_backend(backend, ref_audio)
 
     if req_backend != "qwen3":
         return [
@@ -936,7 +970,9 @@ def synthesize_batch(
             if enc.returncode != 0:
                 raise RuntimeError(f"Qwen3-TTS 分段转码失败: {enc.stderr.decode(errors='ignore')[-1000:]}")
             dur = probe_duration(out_mp3)
-            subs = _align_subtitles(text, dur, [], audio_path=out_mp3)
+            subs = _align_subtitles(text, dur, [], pcm_audio=(seg, out_sr))
+            active_dur = _active_speech_duration_from_pcm(seg, dur, sr=out_sr)
+            tail_db = _tail_db_from_pcm(seg, sr=out_sr)
             results[idx] = _write_narration_meta(
                 out_mp3,
                 backend=req_backend,
@@ -947,6 +983,8 @@ def synthesize_batch(
                 text=text,
                 dur=dur,
                 subs=subs,
+                active_dur=active_dur,
+                tail_db=tail_db,
             )
 
     return [r for r in results if r is not None]
@@ -954,15 +992,17 @@ def synthesize_batch(
 
 # ---------- TTS Stage 独立封装（NarrationManifest + 可选 ASR 回译校验） ----------
 
-def _probe_tail_db(audio_path: Path, window_ms: int = 80) -> float:
-    """计算音频末尾 window_ms 的 RMS 响度（dB），用于自动拦截吞尾字截断。"""
+def _decode_pcm_16k(audio_path: Path) -> np.ndarray:
     sr = 16000
     raw = subprocess.run(
         ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"],
         capture_output=True,
         check=True,
     ).stdout
-    pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def _tail_db_from_pcm(pcm: np.ndarray, *, sr: int = 16000, window_ms: int = 80) -> float:
     n = max(1, int(sr * window_ms / 1000.0))
     tail = pcm[-n:] if len(pcm) >= n else pcm
     if len(tail) == 0:
@@ -971,25 +1011,14 @@ def _probe_tail_db(audio_path: Path, window_ms: int = 80) -> float:
     return round(float(20.0 * np.log10(rms)), 2)
 
 
-def _probe_active_speech_duration(
-    audio_path: Path,
+def _active_speech_duration_from_pcm(
+    pcm: np.ndarray,
     fallback_dur: float,
+    *,
+    sr: int = 16000,
     silence_db: float = -40.0,
 ) -> float:
-    """测量剥离首尾静音保护垫（Redline #4 ≥250ms 尾静音）后的真实发声跨度（秒）。"""
-    if not audio_path.exists():
-        return max(0.2, fallback_dur)
-    sr = 16000
     hop = int(sr * 0.02)  # 20ms 帧长
-    try:
-        raw = subprocess.run(
-            ["ffmpeg", "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", str(sr), "-f", "s16le", "-"],
-            capture_output=True,
-            check=True,
-        ).stdout
-    except Exception:
-        return max(0.2, fallback_dur)
-    pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
     n_frames = len(pcm) // hop
     if n_frames < 2:
         return max(0.2, fallback_dur)
@@ -1003,8 +1032,46 @@ def _probe_active_speech_duration(
     for a_i, b_i in zip(idx[:-1], idx[1:]):
         if b_i - a_i <= 8:  # 桥接 <= 160ms 辅音闭塞间隙，排除句间停顿与首尾静音垫
             bridged[a_i:b_i] = True
-    active = float(np.sum(bridged)) * 0.02
-    return max(0.2, active)
+    return max(0.2, float(np.sum(bridged)) * 0.02)
+
+
+def _probe_audio_metrics(
+    audio_path: Path,
+    fallback_dur: float,
+    *,
+    window_ms: int = 80,
+    silence_db: float = -40.0,
+) -> tuple[float, float | None]:
+    """单次 16kHz 解码同时提取有效发声时长与末尾响度，避免重复拉起 ffmpeg。"""
+    if not audio_path.exists():
+        return max(0.2, fallback_dur), None
+    try:
+        pcm = _decode_pcm_16k(audio_path)
+    except Exception:
+        return max(0.2, fallback_dur), None
+    active = _active_speech_duration_from_pcm(pcm, fallback_dur, sr=16000, silence_db=silence_db)
+    tail_db = _tail_db_from_pcm(pcm, sr=16000, window_ms=window_ms)
+    return active, tail_db
+
+
+def _probe_tail_db(audio_path: Path, window_ms: int = 80) -> float:
+    """计算音频末尾 window_ms 的 RMS 响度（dB），用于自动拦截吞尾字截断。"""
+    return _tail_db_from_pcm(_decode_pcm_16k(audio_path), sr=16000, window_ms=window_ms)
+
+
+def _probe_active_speech_duration(
+    audio_path: Path,
+    fallback_dur: float,
+    silence_db: float = -40.0,
+) -> float:
+    """测量剥离首尾静音保护垫（Redline #4 ≥250ms 尾静音）后的真实发声跨度（秒）。"""
+    if not audio_path.exists():
+        return max(0.2, fallback_dur)
+    try:
+        pcm = _decode_pcm_16k(audio_path)
+    except Exception:
+        return max(0.2, fallback_dur)
+    return _active_speech_duration_from_pcm(pcm, fallback_dur, sr=16000, silence_db=silence_db)
 
 
 def collect_round_narration_tasks(
@@ -1041,6 +1108,51 @@ def collect_round_narration_tasks(
     return tasks
 
 
+def _build_narration_item(
+    key: str,
+    text: str,
+    audio_path: Path,
+    dur: float,
+    subtitles: list[SubtitleSpan] | list[dict],
+    round_dir: Path,
+    *,
+    meta: dict | None = None,
+):
+    from .schemas import NarrationItem, SubtitleSpanModel
+
+    cached_active = meta.get("active_duration") if meta else None
+    cached_tail = meta.get("tail_db") if meta else None
+    if cached_active is not None and cached_tail is not None:
+        active_dur = max(0.2, float(cached_active))
+        tail_db: float | None = float(cached_tail)
+    else:
+        active_dur, tail_db = _probe_audio_metrics(audio_path, dur)
+
+    chars = _spoken_char_count(text)
+    cps = round(chars / active_dur, 2)
+    try:
+        rel_path = str(audio_path.resolve().relative_to(round_dir.resolve()))
+    except ValueError:
+        rel_path = str(audio_path)
+
+    sub_models = [
+        SubtitleSpanModel(start=s.start, end=s.end, text=s.text)
+        if isinstance(s, SubtitleSpan)
+        else SubtitleSpanModel(**s)
+        for s in subtitles
+    ]
+    return NarrationItem(
+        key=key,
+        text=text,
+        audio_path=rel_path,
+        duration=round(dur, 3),
+        cps=cps,
+        tail_db=tail_db,
+        needs_human_listen=bool(tail_db is not None and tail_db > -22.0),
+        subtitles=sub_models,
+    )
+
+
 def synthesize_round(
     analysis,
     round_dir: Path,
@@ -1056,7 +1168,7 @@ def synthesize_round(
     asr_check: bool = False,
 ):
     """独立 TTS Stage：用 synthesize_batch 批量合成整回合配音并输出 narration/manifest.json。"""
-    from .schemas import NarrationItem, NarrationManifest, SubtitleSpanModel
+    from .schemas import NarrationManifest
 
     tasks = collect_round_narration_tasks(analysis, round_dir, min_confidence=min_confidence)
     clips = synthesize_batch(
@@ -1070,31 +1182,15 @@ def synthesize_round(
         force=force,
     )
 
-    req_backend = (backend or os.environ.get("BOXING_EXPLAIN_TTS_BACKEND", "auto")).lower()
-    if req_backend == "auto":
-        has_qwen = find_local_qwen_base_tts_model() if ref_audio is not None else find_local_qwen_tts_model()
-        req_backend = "qwen3" if has_qwen else "edge"
-    resolved_voice = voice or (DEFAULT_QWEN_SPEAKER if req_backend == "qwen3" else DEFAULT_EDGE_VOICE)
+    req_backend = _resolve_backend(backend, ref_audio)
+    resolved_voice, _ = _resolve_voice_and_extra(req_backend, voice, rate, instruct, ref_audio, ref_text)
 
-    items: dict[str, NarrationItem] = {}
-    for (key, text, out_mp3), clip in zip(tasks, clips):
-        chars = _spoken_char_count(text)
-        active_dur = _probe_active_speech_duration(clip.audio_path, clip.duration)
-        cps = round(chars / active_dur, 2)
-        tail_db = _probe_tail_db(clip.audio_path) if clip.audio_path.exists() else None
-        try:
-            rel_path = str(clip.audio_path.resolve().relative_to(round_dir.resolve()))
-        except ValueError:
-            rel_path = str(clip.audio_path)
-        items[key] = NarrationItem(
-            key=key,
-            text=text,
-            audio_path=rel_path,
-            duration=round(clip.duration, 3),
-            cps=cps,
-            tail_db=tail_db,
-            needs_human_listen=bool(tail_db is not None and tail_db > -22.0),
-            subtitles=[SubtitleSpanModel(start=s.start, end=s.end, text=s.text) for s in clip.subtitles],
+    items = {}
+    for (key, text, _out_mp3), clip in zip(tasks, clips):
+        meta_path = clip.audio_path.with_suffix(".subs.json")
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else None
+        items[key] = _build_narration_item(
+            key, text, clip.audio_path, clip.duration, clip.subtitles, round_dir, meta=meta
         )
 
     manifest = NarrationManifest(
@@ -1129,10 +1225,10 @@ def build_manifest_from_cache(
     min_confidence: str = "medium",
 ):
     """若整回合 *.mp3 与 *.subs.json 已完整缓存且文本一致，零 GPU 耗时生成 narration/manifest.json。"""
-    from .schemas import NarrationItem, NarrationManifest, SubtitleSpanModel
+    from .schemas import NarrationManifest
 
     tasks = collect_round_narration_tasks(analysis, round_dir, min_confidence=min_confidence)
-    items: dict[str, NarrationItem] = {}
+    items = {}
     backend = "cached"
     voice = "cached"
     for key, text, out_mp3 in tasks:
@@ -1145,23 +1241,8 @@ def build_manifest_from_cache(
         backend = str(meta.get("backend", backend))
         voice = str(meta.get("voice", voice))
         dur = float(meta["duration"])
-        chars = _spoken_char_count(text)
-        active_dur = _probe_active_speech_duration(out_mp3, dur)
-        cps = round(chars / active_dur, 2)
-        tail_db = _probe_tail_db(out_mp3)
-        try:
-            rel_path = str(out_mp3.resolve().relative_to(round_dir.resolve()))
-        except ValueError:
-            rel_path = str(out_mp3)
-        items[key] = NarrationItem(
-            key=key,
-            text=text,
-            audio_path=rel_path,
-            duration=round(dur, 3),
-            cps=cps,
-            tail_db=tail_db,
-            needs_human_listen=bool(tail_db > -22.0),
-            subtitles=[SubtitleSpanModel(**s) for s in meta.get("subtitles", [])],
+        items[key] = _build_narration_item(
+            key, text, out_mp3, dur, meta.get("subtitles", []), round_dir, meta=meta
         )
 
     manifest = NarrationManifest(

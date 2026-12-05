@@ -21,7 +21,7 @@ from .evidence import EditMap, EditMapSegment, save_edit_map, sha256_file
 from .artifacts import model_fingerprint, render_work_dir
 from .media import duration, run
 from .planner import BEAT_END_PAD, BEAT_GAP, MIN_BEAT_SPEED, plan_beat_timing as _plan_beat_timing
-from .planner import beat_timing_fix
+from .planner import beat_timing_fix, commentary_belongs_to_segment
 from .quality import MAX_HOLD_RATIO
 from .render_legacy import (
     MAX_SPEED,
@@ -37,6 +37,7 @@ from .schemas import (
     MomentBeat,
     NarrationManifest,
     RoundAnalysis,
+    StatCardSpec,
     TimelinePlan,
     ZoomSpec,
 )
@@ -71,6 +72,7 @@ from .ui_overlay import (
     _wrap_vertical_lines,
     apply_freeze_annotations,
     compute_zoom_crop_box,
+    render_stat_card_png,
 )
 
 FPS = 30
@@ -211,7 +213,11 @@ def _render_live_segment(
     seg_end: float,
     time_offset: float,
     round_num: int,
-    scheduled_clips: list[tuple[float, NarrationClip] | tuple[float, NarrationClip, float]],
+    scheduled_clips: list[
+        tuple[float, NarrationClip]
+        | tuple[float, NarrationClip, float]
+        | tuple[float, NarrationClip, float, StatCardSpec | None]
+    ],
     out_mp4: Path,
     tmp_dir: Path,
     seg_idx: int,
@@ -283,7 +289,10 @@ def _render_live_segment(
     duck_terms: list[str] = []
     audio_labels: list[str] = []
     for k, entry in enumerate(scheduled_clips):
-        if len(entry) == 3:
+        stat_card: StatCardSpec | None = None
+        if len(entry) == 4:
+            rel_t, clip, tempo, stat_card = entry
+        elif len(entry) == 3:
             rel_t, clip, tempo = entry
         else:
             rel_t, clip = entry
@@ -304,6 +313,20 @@ def _render_live_segment(
         audio_labels.append(f"[{a_lbl}]")
         eff_dur = clip.duration / tempo
         end_t = min(dur, rel_t + eff_dur)
+        if stat_card is not None:
+            card_png = render_stat_card_png(
+                tmp_dir / f"live_{seg_idx:02d}_stat_{k:02d}.png",
+                stat_card,
+                layout=layout,
+            )
+            inputs.extend(["-i", str(card_png)])
+            c_idx = next_idx
+            next_idx += 1
+            nxt_v = f"vcard{k}"
+            filters.append(
+                f"[{cur_v}][{c_idx}:v]overlay=0:0:enable='between(t,{rel_t:.3f},{end_t:.3f})'[{nxt_v}]"
+            )
+            cur_v = nxt_v
         duck_terms.append(f"between(t,{max(0.0, rel_t - 0.12):.3f},{min(dur, end_t + 0.12):.3f})")
         for sp in clip.subtitles:
             s_t = rel_t + sp.start / tempo
@@ -428,8 +451,8 @@ def _render_moment_beats(
             raise RuntimeError(f"{fix.key}: {fix.message}（{fix.hold_duration:.2f}s > {fix.max_hold_duration}s）")
     timings = [_plan_beat_timing(b, c.duration, is_last=j == len(moment.beats))
                for j, (b, c) in enumerate(zip(moment.beats, beat_clips), 1)]
-    total = sum(t["total_dur"] for t in timings)
-    if total >= 8 and sum(t["hold_dur"] for t in timings) / total > MAX_HOLD_RATIO:
+    beat_total_dur = sum(t["total_dur"] for t in timings)
+    if beat_total_dur >= 8 and sum(t["hold_dur"] for t in timings) / beat_total_dur > MAX_HOLD_RATIO:
         raise RuntimeError(f"精讲 {idx} 定格占比过高，请缩短台词或使用有证据的连续慢放")
 
     orig_min_t = max(round_start, min([moment.start, *(b.start for b in moment.beats)]) - 0.45)
@@ -634,18 +657,15 @@ def _render_moment_beats(
             int(round(duration(rep_mp4) * 1000)),
         )
 
-    concat_inputs: list[str] = []
-    concat_streams: list[str] = []
-    for k, p in enumerate(beat_mp4s):
-        concat_inputs.extend(["-i", str(p)])
-        concat_streams.append(f"[{k}:v][{k}:a]")
+    beat_concat = tmp_dir / f"m{idx:02d}_concat.txt"
+    beat_concat.write_text(
+        "\n".join(f"file '{p.resolve().as_posix()}'" for p in beat_mp4s) + "\n",
+        encoding="utf-8",
+    )
     run([
         "ffmpeg", "-y", "-v", "error",
-        *concat_inputs,
-        "-filter_complex", f"{''.join(concat_streams)}concat=n={len(beat_mp4s)}:v=1:a=1[vcat][acat]",
-        "-map", "[vcat]", "-map", "[acat]",
-        *_video_encoder_args(),
-        "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+        "-f", "concat", "-safe", "0", "-i", str(beat_concat),
+        "-c", "copy",
         str(out_mp4),
     ])
     return out_mp4
@@ -699,13 +719,17 @@ def _schedule_commentary(
     lines: list[tuple[CommentaryLine, NarrationClip]],
     seg_start: float,
     seg_end: float,
+    *,
+    has_following_moment: bool = False,
 ) -> list[tuple[float, NarrationClip]]:
     """把落在该段原速画面内的伴随解说按时间排布，严防重叠与截尾溢出。"""
     seg_dur = seg_end - seg_start
     scheduled: list[tuple[float, NarrationClip]] = []
     cursor = 0.0
     for line, clip in sorted(lines, key=lambda x: x[0].start):
-        if not (seg_start - 0.5 <= line.start < seg_end - 1.2):
+        if not commentary_belongs_to_segment(
+            line.start, seg_start, seg_end, has_following_moment=has_following_moment
+        ):
             continue
         rel_t = max(cursor, line.start - seg_start)
         if rel_t + clip.duration > seg_dur - 0.35:
@@ -861,6 +885,8 @@ def render_round(
     trigger_pad = 0.35 if clean_style else 0.60
     if full_mode:
         comm_pairs: list[tuple[CommentaryLine, NarrationClip]] = []
+        line_by_key: dict[str, CommentaryLine] = {}
+        card_by_clip_id: dict[int, StatCardSpec | None] = {}
         for i, line in enumerate(analysis.commentary, 1):
             k = f"live_{i:02d}"
             c = _resolve_clip(
@@ -868,6 +894,8 @@ def render_round(
                 voice=voice, rate=rate, tts_backend=tts_backend, force_tts=force_tts,
             )
             clip_by_key[k] = c
+            line_by_key[k] = line
+            card_by_clip_id[id(c)] = line.stat_card
             comm_pairs.append((line, c))
 
         plan_live_by_idx = {seg.seg_index: seg for seg in (plan.live_segments if plan else [])}
@@ -880,12 +908,20 @@ def render_round(
                 seg_idx += 1
                 if seg_idx in plan_live_by_idx:
                     sched = [
-                        (sc.rel_start, clip_by_key[sc.key], sc.recommended_atempo)
+                        (
+                            sc.rel_start,
+                            clip_by_key[sc.key],
+                            sc.recommended_atempo,
+                            line_by_key[sc.key].stat_card if sc.key in line_by_key else None,
+                        )
                         for sc in plan_live_by_idx[seg_idx].scheduled
                         if sc.key in clip_by_key
                     ]
                 else:
-                    sched = _schedule_commentary(comm_pairs, cur_t, trigger_t)
+                    sched = [
+                        (rel_t, c, 1.0, card_by_clip_id.get(id(c)))
+                        for rel_t, c in _schedule_commentary(comm_pairs, cur_t, trigger_t, has_following_moment=True)
+                    ]
                 log(f"② 渲染完整回合原速段 {seg_idx}（{cur_t:.1f}s – {trigger_t:.1f}s，含 {len(sched)} 条伴随解说）")
                 live_part = _render_live_segment(
                     video, cur_t, trigger_t, time_offset, analysis.number,
@@ -930,12 +966,20 @@ def render_round(
             seg_idx += 1
             if seg_idx in plan_live_by_idx:
                 sched = [
-                    (sc.rel_start, clip_by_key[sc.key], sc.recommended_atempo)
+                    (
+                        sc.rel_start,
+                        clip_by_key[sc.key],
+                        sc.recommended_atempo,
+                        line_by_key[sc.key].stat_card if sc.key in line_by_key else None,
+                    )
                     for sc in plan_live_by_idx[seg_idx].scheduled
                     if sc.key in clip_by_key
                 ]
             else:
-                sched = _schedule_commentary(comm_pairs, cur_t, analysis.end)
+                sched = [
+                    (rel_t, c, 1.0, card_by_clip_id.get(id(c)))
+                    for rel_t, c in _schedule_commentary(comm_pairs, cur_t, analysis.end, has_following_moment=False)
+                ]
             log(f"② 渲染回合收尾原速段 {seg_idx}（{cur_t:.1f}s – {analysis.end:.1f}s）")
             tail_live = _render_live_segment(
                 video, cur_t, analysis.end, time_offset, analysis.number,

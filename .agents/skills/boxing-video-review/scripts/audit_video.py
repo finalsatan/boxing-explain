@@ -233,7 +233,7 @@ def main() -> None:
                 cursor_rel = 0.0
                 last_end = 0.0
                 for st, nm, d_s in sorted(line_durs, key=lambda x: x[0]):
-                    if not (cur_t - 0.5 <= st < trig - 1.2):
+                    if not (cur_t - 0.5 <= st < trig - 0.5):
                         continue
                     rel_t = max(cursor_rel, st - cur_t)
                     end_t = rel_t + d_s

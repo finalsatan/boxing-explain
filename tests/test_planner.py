@@ -136,3 +136,22 @@ def test_step_mode_play_and_hold_timing():
     assert p["play_dur"] == pytest.approx(0.40)
     assert p["hold_dur"] > 0.70
     assert p["total_dur"] == pytest.approx(1.28)
+
+
+def test_planner_covers_boundary_commentary_without_dead_zone():
+    # moment [20.0, 23.0] -> trigger_t = 23.6; 23.05 落在旧逻辑 [22.4, 23.1) 盲区，39.2 落在收尾段 < 38.8 盲区
+    analysis = _base_analysis([
+        CommentaryLine(start=23.05, text="刚打完这一拳马上观察站位。"),
+        CommentaryLine(start=39.2, text="回合收尾前最后一句观察。"),
+    ])
+    manifest = _make_manifest({
+        "live_01": 1.8,
+        "live_02": 0.4,
+        "moment_01_b01": 2.5,
+        "moment_01_b02": 2.5,
+        "outro": 3.0,
+    })
+    plan = plan_round_timeline(analysis, manifest, min_pre_moment_gap=0.0, min_silence_ratio=0.0)
+    scheduled_keys = [sc.key for seg in plan.live_segments for sc in seg.scheduled]
+    assert scheduled_keys == ["live_01", "live_02"]
+    assert plan.ok

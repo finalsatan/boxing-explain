@@ -42,7 +42,7 @@ uv run --offline --no-project --python 3.12 --with numpy --with pillow --with py
 
 ### 第三步：逐帧视觉目检（用 `read_file` 查看 `audit_frames/` 全部截图）
 
-脚本会为**开场、每段原速伴随、每个精讲的第 1 遍慢放、放大慢放和定格帧、片尾总结**抽图到 `cache/<slug>/round_XX/renders/<layout>/audit_frames/`（`layout` 为 `landscape` 或 `vertical`，竖版脚本加 `--vertical`）。必须逐张查看并逐项过关；分拍精讲还需逐拍检查完整动作区间，少量代表帧不能证明反击或因果关系：
+脚本会为**开场、每段原速伴随、每句伴随解说（`sync_live_commentary.jpg`）、每个精讲的第 1 遍慢放、放大慢放和定格帧、片尾总结**抽图到 `cache/<slug>/round_XX/renders/<layout>/audit_frames/`（`layout` 为 `landscape` 或 `vertical`，竖版脚本加 `--vertical`）。必须逐张查看并逐项过关；原速伴随需重点对照 `sync_live_commentary.jpg` 核对每句字幕与当下画面及 `stat_card` 同步，分拍精讲还需逐拍检查完整动作区间，少量代表帧不能证明反击或因果关系：
 
 | 审核维度 | 必须通过的标准（任一项不通过即回炉修复） |
 |---|---|

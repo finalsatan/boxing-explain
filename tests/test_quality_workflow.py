@@ -141,3 +141,48 @@ def test_cli_run_returns_failure_when_review_pending(monkeypatch):
         round_number=9, video_path="test", width=1920, height=1080, duration=3, size_mb=1,
         needs_human_listen=["pending"]))
     assert cli.main(["run", "test", "--rounds", "9"]) == 1
+
+
+def test_audit_round_video_enforces_physical_facts(tmp_path, monkeypatch):
+    from boxing_explain.schemas import BeatPhysicalFacts, MomentPhysicalFacts, RoundPhysicalFacts
+
+    video = tmp_path / "round_09.mp4"
+    video.write_bytes(b"video-v1")
+    beat = MomentBeat(
+        mode="step", start=5.0, end=5.5, text="右手重拳轰在对手前臂上。",
+        actor="A", hand="right", power_level="heavy_power",
+    )
+    analysis = analysis_for([beat])
+    facts_dir = tmp_path / "facts"
+    facts_dir.mkdir(parents=True)
+    facts = RoundPhysicalFacts(
+        round_number=9,
+        moments=[
+            MomentPhysicalFacts(
+                moment_index=1, title="观察刺拳", start=5.0, end=8.0,
+                slow8x_video="s.mp4", audio_1x="a.mp3",
+                beats=[
+                    BeatPhysicalFacts(
+                        moment_index=1, beat_index=1, start=5.0, end=5.5,
+                        contact_dwell_ms=260, impact_transient_db=2.0,
+                        peak_motion_speed=10.0, motion_blur_drop=0.0,
+                        torso_turn_score=0.0, target_recoil_score=0.0,
+                        suggested_power_level="feint_post",
+                    )
+                ],
+            )
+        ],
+    )
+    (facts_dir / "facts.json").write_text(facts.model_dump_json(indent=2), encoding="utf-8")
+
+    monkeypatch.setattr(verify, "_ffprobe_json", lambda _: {
+        "format": {"duration": "3", "size": "100"},
+        "streams": [{"codec_type": "video", "width": 1920, "height": 1080}],
+    })
+    monkeypatch.setattr(verify, "_audio_rms_db", lambda *a, **kw: np.array([]))
+    monkeypatch.setattr(verify, "audit_moment_evidence", lambda *a: ([], []))
+
+    report = verify.audit_round_video(video, tmp_path, analysis, extract_frames=False)
+    codes_seen = {i.code for i in report.lint_issues}
+    assert "FACT_DWELL_CONFLICT" in codes_seen
+    assert not report.automated_passed

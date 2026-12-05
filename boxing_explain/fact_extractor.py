@@ -28,6 +28,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .schemas import (
     BeatPhysicalFacts,
+    HudOverlayEvent,
     MomentPhysicalFacts,
     PowerLevel,
     RoundAnalysis,
@@ -626,10 +627,25 @@ def extract_round_facts(
     cache_round_dir: Path,
     *,
     time_offset: float = 0.0,
+    use_pose: bool = True,
 ) -> RoundPhysicalFacts:
-    """对某回合全部启用精讲点做运动学/声学实测，落盘 facts.json 与目检视频。"""
+    """对某回合全部启用精讲点做运动学/声学/可选 2D 姿态手性实测，落盘 facts.json 与目检视频。"""
+    from .pose_chirality import (
+        BeatPoseHandEstimate,
+        PoseChiralityEstimator,
+        estimate_moment_beat_hands,
+        pose_backend_available,
+    )
+
     facts_dir = cache_round_dir / "facts"
     facts_dir.mkdir(parents=True, exist_ok=True)
+
+    pose_estimator: PoseChiralityEstimator | None = None
+    if use_pose and pose_backend_available():
+        try:
+            pose_estimator = PoseChiralityEstimator()
+        except Exception:  # noqa: BLE001 - 姿态权重缺失或推理后端异常时回退为 unknown
+            pose_estimator = None
 
     enabled = [(i, m) for i, m in enumerate(analysis.moments, 1) if m.enabled]
     moments: list[MomentPhysicalFacts] = []
@@ -643,7 +659,6 @@ def extract_round_facts(
         if frames.shape[0] < 2:
             raise RuntimeError(f"精讲 {m_idx}「{m.title}」窗口解码帧数不足（{frames.shape[0]}），无法实测")
         gray = _gray_batch(frames)
-        del frames
         # 先估全画幅手持镜头摇移，后续所有运动量都在扣移后的残差上统计
         cam_shifts = _camera_shifts(gray)
         disp_series = _frame_motion_series(gray, cam_shifts, CORE_BOX)
@@ -669,7 +684,7 @@ def extract_round_facts(
             video, slow_path, win_start, dur, frame_times, speed_curve, spike_curve, cam_shifts
         )
 
-        beats: list[BeatPhysicalFacts] = []
+        active_beats: list[tuple[int, object, int, int]] = []
         for b_idx, b in enumerate(m.beats, 1):
             if b.mode == "freeze" or b.end is None or b.end <= b.start:
                 continue
@@ -677,6 +692,25 @@ def extract_round_facts(
             b_e = b.end - time_offset
             k_lo = _frame_index(b_s, win_start, n)
             k_hi = _frame_index(b_e, win_start, n)
+            active_beats.append((b_idx, b, k_lo, k_hi))
+
+        pose_estimates: list[BeatPoseHandEstimate]
+        if pose_estimator is not None and active_beats:
+            pose_estimates = estimate_moment_beat_hands(
+                frames,
+                [(k_lo, k_hi) for _, _, k_lo, k_hi in active_beats],
+                estimator=pose_estimator,
+            )
+        else:
+            pose_estimates = [
+                BeatPoseHandEstimate("unknown", None, 0.0, 0.0, 0) for _ in active_beats
+            ]
+        del frames
+
+        beats: list[BeatPhysicalFacts] = []
+        for (b_idx, b, k_lo, k_hi), pose_est in zip(active_beats, pose_estimates):
+            b_s = b.start - time_offset
+            b_e = b.end - time_offset
 
             peak = _peak_motion_speed(disp_series, k_lo, k_hi, speed_ref)
             blur_drop = _motion_blur_drop(gray, k_lo, k_hi, cam_shifts)
@@ -708,6 +742,8 @@ def extract_round_facts(
                         target_recoil_score=recoil,
                         impact_transient_db=impact,
                     ),
+                    dominant_hand=pose_est.dominant_hand,
+                    hand_displacement_ratio=pose_est.hand_displacement_ratio,
                 )
             )
 
@@ -723,7 +759,12 @@ def extract_round_facts(
             )
         )
 
-    facts = RoundPhysicalFacts(round_number=analysis.number, moments=moments)
+    hud_overlays = detect_hud_overlays(video, analysis.start, analysis.end, time_offset=time_offset)
+    facts = RoundPhysicalFacts(
+        round_number=analysis.number,
+        moments=moments,
+        hud_overlays=hud_overlays,
+    )
     (facts_dir / "facts.json").write_text(facts.model_dump_json(indent=2), encoding="utf-8")
     return facts
 
@@ -814,3 +855,91 @@ def load_round_facts(cache_round_dir: Path) -> RoundPhysicalFacts | None:
     if not p.exists():
         return None
     return RoundPhysicalFacts.model_validate_json(p.read_text(encoding="utf-8"))
+
+
+_HUD_REGIONS: dict[str, tuple[float, float, float, float]] = {
+    "bottom_right": (0.68, 0.80, 0.98, 0.96),
+    "bottom_left": (0.02, 0.80, 0.32, 0.96),
+    "top_right": (0.68, 0.04, 0.98, 0.20),
+    "top_left": (0.02, 0.04, 0.32, 0.20),
+}
+
+
+def detect_hud_overlays(
+    video: Path,
+    start: float,
+    end: float,
+    *,
+    time_offset: float = 0.0,
+    region: str = "bottom_right",
+    fps: float = 1.0,
+) -> list[HudOverlayEvent]:
+    """纯离线转播角落 HUD/统计卡片检测（ffmpeg 灰度 ROI 解码 + NumPy 梯度能量阶跃检测）。"""
+    if region not in _HUD_REGIONS:
+        raise ValueError(f"不支持的 HUD 区域: {region!r}，可选 {sorted(_HUD_REGIONS)}")
+    dur = max(0.0, end - start)
+    if dur < 3.0 or fps <= 0 or not Path(video).exists():
+        return []
+
+    x0, y0, x1, y1 = _HUD_REGIONS[region]
+    roi_w, roi_h = 192, 108
+    clip_start = max(0.0, start - time_offset)
+    crop_expr = f"crop=iw*{x1 - x0:.4f}:ih*{y1 - y0:.4f}:iw*{x0:.4f}:ih*{y0:.4f}"
+    cmd = [
+        "ffmpeg", "-v", "error",
+        "-ss", f"{clip_start:.3f}",
+        "-t", f"{dur:.3f}",
+        "-i", str(video),
+        "-vf", f"fps={fps:.4f},{crop_expr},scale={roi_w}:{roi_h}",
+        "-f", "rawvideo", "-pix_fmt", "gray", "-",
+    ]
+    raw = subprocess.run(cmd, capture_output=True, check=True).stdout
+    fb = roi_w * roi_h
+    n_frames = len(raw) // fb
+    if n_frames < 3:
+        return []
+
+    frames = np.frombuffer(raw[: n_frames * fb], dtype=np.uint8).reshape(n_frames, roi_h, roi_w).astype(np.float32)
+    gx = np.abs(np.diff(frames, axis=2))
+    gy = np.abs(np.diff(frames, axis=1))
+    # 综合平均梯度能量与高对比边缘占比（文字/矩形色条同时拉高两项）
+    mean_grad = 0.5 * (gx.mean(axis=(1, 2)) + gy.mean(axis=(1, 2)))
+    sharp_ratio = 0.5 * ((gx > 18.0).mean(axis=(1, 2)) + (gy > 18.0).mean(axis=(1, 2))) * 100.0
+    energies = mean_grad + 0.5 * sharp_ratio
+
+    med = float(np.median(energies))
+    mad = float(np.median(np.abs(energies - med)))
+    sigma = max(1.4826 * mad, 0.5)
+    threshold = max(med + 2.5 * sigma, med * 1.35, 4.0)
+
+    active = energies > threshold
+    # 桥接最多 1 帧单点抖动，避免字幕闪烁导致区间断裂
+    bridged = active.copy()
+    for k in range(1, n_frames - 1):
+        if not bridged[k] and bridged[k - 1] and bridged[k + 1]:
+            bridged[k] = True
+
+    events: list[HudOverlayEvent] = []
+    i = 0
+    while i < n_frames:
+        if not bridged[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n_frames and bridged[j + 1]:
+            j += 1
+        ev_start = start + i / fps
+        ev_end = min(end, start + (j + 1) / fps)
+        if ev_end - ev_start >= 3.0:
+            seg_mean = float(energies[i : j + 1].mean())
+            conf = round(min(1.0, max(0.5, (seg_mean - med) / max(med, 8.0))), 3)
+            events.append(
+                HudOverlayEvent(
+                    region=region,
+                    start=round(ev_start, 2),
+                    end=round(ev_end, 2),
+                    confidence=conf,
+                )
+            )
+        i = j + 1
+    return events

@@ -71,8 +71,16 @@ def merge_rounds(spans: list[TimelineSpan]) -> list[Round]:
     return rounds
 
 
-def segment(video: Path, cues: list[Cue], title: str, out: Path, log=print) -> Segmentation:
-    if out.exists():
+def segment(
+    video: Path,
+    cues: list[Cue],
+    title: str,
+    out: Path,
+    *,
+    force: bool = False,
+    log=print,
+) -> Segmentation:
+    if out.exists() and not force:
         return Segmentation.model_validate_json(out.read_text())
 
     total = duration(video)
@@ -91,6 +99,7 @@ def segment(video: Path, cues: list[Cue], title: str, out: Path, log=print) -> S
             fighters = res.fighters
 
     seg = Segmentation(fighters=fighters, rounds=merge_rounds(spans))
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(seg.model_dump_json(indent=2))
     (out.parent / "timeline.json").write_text(
         "[\n" + ",\n".join(s.model_dump_json() for s in spans) + "\n]"

@@ -223,3 +223,107 @@ def test_synthesize_batch_qwen3_clone_and_cache(tmp_path, monkeypatch):
     assert len(calls) == 1
     assert json.loads((tmp_path / "03.subs.json").read_text(encoding="utf-8"))["text"] == items_modified[2][0]
     assert len(clips3) == 3
+
+
+def test_synthesize_auto_backend_cache_respects_rate(tmp_path, monkeypatch):
+    calls: list[str] = []
+
+    async def fake_edge(text: str, out_mp3: Path, voice: str, rate: str):
+        calls.append(rate)
+        out_mp3.parent.mkdir(parents=True, exist_ok=True)
+        out_mp3.write_bytes(b"mp3")
+        return []
+
+    monkeypatch.setattr(tts_mod, "find_local_qwen_tts_model", lambda: None)
+    monkeypatch.setattr(tts_mod, "_edge_tts_synth", fake_edge)
+    monkeypatch.setattr(tts_mod, "probe_duration", lambda _p: 1.0)
+    monkeypatch.setattr(tts_mod, "_align_subtitles", lambda text, dur, _b, audio_path=None: [tts_mod.SubtitleSpan(0.0, dur, text)])
+
+    out = tmp_path / "line.mp3"
+    tts_mod.synthesize("测试语速缓存", out, backend="auto", rate="+0%")
+    assert calls == ["+0%"]
+    tts_mod.synthesize("测试语速缓存", out, backend="auto", rate="+0%")
+    assert calls == ["+0%"]
+    tts_mod.synthesize("测试语速缓存", out, backend="auto", rate="+20%")
+    assert calls == ["+0%", "+20%"]
+
+
+def test_synthesize_round_records_clone_voice_for_ref_audio(tmp_path, monkeypatch):
+    from boxing_explain.schemas import RoundAnalysis
+
+    ref_wav = tmp_path / "ref.wav"
+    ref_wav.write_bytes(b"wav")
+    analysis = RoundAnalysis(
+        number=1,
+        start=0.0,
+        end=10.0,
+        summary="测试",
+        edge="红方",
+        intro_narration="开场测试。",
+        outro_narration="",
+        lessons=[],
+        moments=[],
+    )
+    monkeypatch.setattr(tts_mod, "find_local_qwen_base_tts_model", lambda: str(tmp_path))
+    monkeypatch.setattr(
+        tts_mod,
+        "synthesize_batch",
+        lambda items, **_kw: [
+            tts_mod.NarrationClip(audio_path=p, duration=1.2, subtitles=[])
+            for _, p in items
+        ],
+    )
+    monkeypatch.setattr(tts_mod, "_probe_audio_metrics", lambda _p, d: (d, -40.0))
+
+    manifest = tts_mod.synthesize_round(analysis, tmp_path, backend="auto", ref_audio=ref_wav, ref_text="参考")
+    assert manifest.backend == "qwen3"
+    assert manifest.voice == "clone"
+
+
+def test_build_manifest_from_cache_avoids_duplicate_audio_decodes(tmp_path, monkeypatch):
+    from boxing_explain.schemas import RoundAnalysis
+
+    narr = tmp_path / "narration"
+    narr.mkdir()
+    mp3 = narr / "intro.mp3"
+    mp3.write_bytes(b"mp3")
+    meta = {
+        "backend": "qwen3",
+        "fingerprint": "fp",
+        "voice": "uncle_fu",
+        "text": "开场测试。",
+        "duration": 1.2,
+        "active_duration": 0.9,
+        "tail_db": -55.0,
+        "subtitles": [],
+    }
+    mp3.with_suffix(".subs.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    analysis = RoundAnalysis(
+        number=1, start=0.0, end=10.0, summary="测试", edge="红方",
+        intro_narration="开场测试。", outro_narration="", lessons=[], moments=[],
+    )
+
+    decode_calls = {"n": 0}
+
+    def fake_decode(_path: Path):
+        decode_calls["n"] += 1
+        return np.concatenate([_tone(16000, 0.8), np.zeros(4000, dtype=np.float32)])
+
+    monkeypatch.setattr(tts_mod, "_decode_pcm_16k", fake_decode)
+
+    # 1) 命中缓存指标时 0 次解码
+    m1 = tts_mod.build_manifest_from_cache(analysis, tmp_path)
+    assert m1 is not None
+    assert decode_calls["n"] == 0
+    assert m1.items["intro"].tail_db == -55.0
+    assert m1.items["intro"].cps > 0
+
+    # 2) 旧缓存缺少指标时每条仅解码 1 次同时算出 cps 与 tail_db
+    del meta["active_duration"]
+    del meta["tail_db"]
+    mp3.with_suffix(".subs.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    m2 = tts_mod.build_manifest_from_cache(analysis, tmp_path)
+    assert m2 is not None
+    assert decode_calls["n"] == 1
+    assert m2.items["intro"].tail_db is not None
+    assert m2.items["intro"].cps > 0

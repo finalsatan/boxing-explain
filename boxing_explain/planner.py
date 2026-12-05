@@ -35,6 +35,20 @@ MIN_LINE_GAP = 0.45
 SEG_END_PAD = 0.35
 
 
+def commentary_belongs_to_segment(
+    line_start: float,
+    seg_start: float,
+    seg_end: float,
+    *,
+    has_following_moment: bool,
+) -> bool:
+    """判定伴随解说是否归属当前原速段，闭合 [seg_end - 1.2, seg_end - 0.5) 盲区。"""
+    lower = seg_start - 0.5
+    if has_following_moment:
+        return lower <= line_start < seg_end - 0.5
+    return lower <= line_start <= seg_end
+
+
 def beat_timing_fix(beat: MomentBeat, clip_dur: float, *, key: str, is_last: bool) -> BeatTimingFix | None:
     bt = plan_beat_timing(beat, clip_dur, is_last=is_last)
     limit = MAX_FREEZE_HOLD if beat.mode == "freeze" else MAX_ACTION_HOLD
@@ -83,22 +97,25 @@ def _schedule_live_segment(
     seg_start: float,
     seg_end: float,
     has_following_moment: bool,
-    indexed_lines: list[tuple[str, float, str, float]],  # (key, orig_start, text, dur)
+    indexed_lines: list[tuple[str, float, str, float, tuple[int, int] | None]],
     *,
     min_pre_moment_gap: float = 3.5,
     min_silence_ratio: float = 0.28,
     max_atempo_heal: float = 1.12,
-) -> tuple[LiveSegmentPlan, list[str], list[OverflowFixRequest]]:
-    """对单个原速段执行真实时长排布、留白检查与局部自愈。"""
+) -> tuple[LiveSegmentPlan, list[str], list[OverflowFixRequest], list[str]]:
+    """对单个原速段执行真实时长排布、视觉锚点约束、留白检查与局部自愈。"""
     seg_dur = max(0.5, seg_end - seg_start)
     warnings: list[str] = []
     fixes: list[OverflowFixRequest] = []
+    blocking_errors: list[str] = []
     scheduled: list[ScheduledCommentary] = []
 
     # 筛选落在本原速段内的伴随词
     seg_lines = [
         item for item in sorted(indexed_lines, key=lambda x: x[1])
-        if seg_start - 0.5 <= item[1] < seg_end - 1.2
+        if commentary_belongs_to_segment(
+            item[1], seg_start, seg_end, has_following_moment=has_following_moment
+        )
     ]
 
     # 对紧接精讲的长原速段（>= 12s），预留精讲前纯现场原声缓冲
@@ -107,13 +124,34 @@ def _schedule_live_segment(
     soft_limit = max(hard_limit - max(0.0, effective_tail_pad - SEG_END_PAD), 0.5)
 
     cursor = 0.0
-    for idx_in_seg, (key, orig_start, text, dur) in enumerate(seg_lines):
+    for idx_in_seg, (key, orig_start, text, dur, visual_anchor_ms) in enumerate(seg_lines):
         is_last_in_seg = idx_in_seg == len(seg_lines) - 1
         rel_t = max(cursor, orig_start - seg_start)
         limit = soft_limit if (is_last_in_seg and has_following_moment and seg_dur >= 12.0) else hard_limit
         rec_atempo = 1.0
 
-        if rel_t + dur > limit:
+        if visual_anchor_ms is not None:
+            a0, a1 = visual_anchor_ms
+            anchor_rel_start = a0 / 1000.0 - seg_start
+            anchor_rel_end = a1 / 1000.0 - seg_start
+            min_rel_start = max(0.0, anchor_rel_start - 0.5)
+            max_rel_end = anchor_rel_end + 1.0
+            eff_limit = min(limit, max_rel_end)
+            earliest = max(cursor, min_rel_start)
+            rel_t = max(earliest, orig_start - seg_start)
+
+            if rel_t + dur > eff_limit:
+                shifted = max(earliest, eff_limit - dur)
+                if shifted + dur <= eff_limit + 0.05 and shifted >= anchor_rel_start - 0.5 - 1e-6:
+                    rel_t = shifted
+                else:
+                    blocking_errors.append(
+                        f"原速段 {seg_idx} 视觉锚定伴随解说 {key}（锚点 {a0 / 1000.0:.2f}s–{a1 / 1000.0:.2f}s，"
+                        f"配音 {dur:.2f}s）与段边界/留白或前序游标冲突（earliest={earliest:.2f}s, limit={eff_limit:.2f}s），"
+                        f"禁止静默移出视觉锚点区间"
+                    )
+                    continue
+        elif rel_t + dur > limit:
             # 1) 优先尝试前移到 cursor 与理想留白边界之间
             shifted = max(cursor, limit - dur)
             if shifted + dur <= limit + 0.05:
@@ -193,7 +231,7 @@ def _schedule_live_segment(
         pre_moment_gap=pre_gap,
         scheduled=scheduled,
     )
-    return plan, warnings, fixes
+    return plan, warnings, fixes, blocking_errors
 
 
 def plan_round_timeline(
@@ -220,14 +258,14 @@ def plan_round_timeline(
     timing_fixes: list[BeatTimingFix] = []
     blocking_errors: list[str] = []
 
-    indexed_lines: list[tuple[str, float, str, float]] = []
+    indexed_lines: list[tuple[str, float, str, float, tuple[int, int] | None]] = []
     for i, line in enumerate(analysis.commentary, 1):
         key = f"live_{i:02d}"
         item = manifest.items.get(key)
         if item is None:
             blocking_errors.append(f"NarrationManifest 缺少伴随解说音频键: {key}")
             continue
-        indexed_lines.append((key, line.start, line.text, item.duration))
+        indexed_lines.append((key, line.start, line.text, item.duration, line.visual_anchor_ms))
 
     cur_t = analysis.start
     seg_idx = 0
@@ -236,7 +274,7 @@ def plan_round_timeline(
         trigger_t = min(analysis.end, m.end + trigger_pad)
         if full_mode and trigger_t > cur_t + 0.4:
             seg_idx += 1
-            seg_plan, seg_warns, seg_fixes = _schedule_live_segment(
+            seg_plan, seg_warns, seg_fixes, seg_blocks = _schedule_live_segment(
                 seg_idx,
                 cur_t,
                 trigger_t,
@@ -249,6 +287,7 @@ def plan_round_timeline(
             live_segments.append(seg_plan)
             warnings.extend(seg_warns)
             overflow_fixes.extend(seg_fixes)
+            blocking_errors.extend(seg_blocks)
 
         beat_plans: list[BeatTimingPlan] = []
         if m.beats:
@@ -290,7 +329,7 @@ def plan_round_timeline(
 
     if full_mode and analysis.end - cur_t > 0.6:
         seg_idx += 1
-        seg_plan, seg_warns, seg_fixes = _schedule_live_segment(
+        seg_plan, seg_warns, seg_fixes, seg_blocks = _schedule_live_segment(
             seg_idx,
             cur_t,
             analysis.end,
@@ -303,6 +342,17 @@ def plan_round_timeline(
         live_segments.append(seg_plan)
         warnings.extend(seg_warns)
         overflow_fixes.extend(seg_fixes)
+        blocking_errors.extend(seg_blocks)
+
+    if full_mode:
+        accounted_keys = {sc.key for seg in live_segments for sc in seg.scheduled} | {
+            fx.key for fx in overflow_fixes
+        }
+        for key, orig_start, _text, _dur, _anchor in indexed_lines:
+            if key not in accounted_keys and not any(key in err for err in blocking_errors):
+                blocking_errors.append(
+                    f"伴随解说 {key}（{orig_start:.2f}s）未落入任何可渲染原速段，请调整起播时间或精讲边界"
+                )
 
     return TimelinePlan(
         round_number=analysis.number,

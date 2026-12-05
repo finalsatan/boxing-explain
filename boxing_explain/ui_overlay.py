@@ -7,12 +7,13 @@
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from .media import cjk_font
-from .schemas import FreezeAnnotation, ZoomSpec
+from .schemas import FreezeAnnotation, StatCardSpec, ZoomSpec
 
 W, H = 1920, 1080
 VW, VH = 1080, 1920
@@ -32,12 +33,17 @@ def _s(v: float) -> int:
     return round(v * W / 1280)
 
 
+@lru_cache(maxsize=64)
+def _load_font(font_path: str, px_size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(font_path, size=px_size)
+
+
 def _font(size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(cjk_font(), size=_s(size))
+    return _load_font(cjk_font(), _s(size))
 
 
 def _vfont(size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(cjk_font(), size=size)
+    return _load_font(cjk_font(), size)
 
 
 def compute_zoom_crop_box(zoom: ZoomSpec | None) -> tuple[int, int, int, int]:
@@ -737,3 +743,157 @@ def _render_outro_backdrop(
 
     img.convert("RGB").save(out, quality=92)
     return out
+
+
+def render_stat_card_png(
+    out_path: Path,
+    card: StatCardSpec,
+    *,
+    layout: str = "landscape",
+) -> Path:
+    """绘制半透明高对比统计卡片 RGBA PNG（横屏置于右上安全区，竖屏置于字幕正下方安全区）。"""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if layout == "vertical":
+        img = Image.new("RGBA", (VW, VH), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        f_title = _vfont(28)
+        f_lbl = _vfont(24)
+        f_val = _vfont(40)
+        f_sub = _vfont(22)
+
+        card_w = VW - 160
+        has_sub = bool(card.subtitle and card.subtitle.strip())
+        card_h = 186 if has_sub else 154
+        cx = (VW - card_w) // 2
+        cy = 1530
+
+        draw.rounded_rectangle(
+            (cx, cy, cx + card_w, cy + card_h),
+            radius=18,
+            fill=(12, 16, 24, 228),
+            outline=(245, 180, 45, 225),
+            width=3,
+        )
+        bb_t = draw.textbbox((0, 0), card.title, font=f_title)
+        draw.text(
+            (cx + (card_w - (bb_t[2] - bb_t[0])) // 2 - bb_t[0], cy + 14 - bb_t[1]),
+            card.title,
+            font=f_title,
+            fill=(248, 196, 48, 255),
+        )
+        div_y = cy + 54
+        draw.line([(cx + 24, div_y), (cx + card_w - 24, div_y)], fill=(255, 255, 255, 48), width=2)
+
+        mid_x = cx + card_w // 2
+        col_bot = cy + card_h - (42 if has_sub else 16)
+        draw.line([(mid_x, div_y + 10), (mid_x, col_bot)], fill=(255, 255, 255, 42), width=2)
+
+        col_w = card_w // 2
+        for col_idx, (lbl, val, val_color) in enumerate((
+            (card.left_label, card.left_value, (255, 255, 255, 255)),
+            (card.right_label, card.right_value, (248, 196, 48, 255)),
+        )):
+            col_cx = cx + col_idx * col_w + col_w // 2
+            bb_l = draw.textbbox((0, 0), lbl, font=f_lbl)
+            draw.text(
+                (col_cx - (bb_l[2] - bb_l[0]) // 2 - bb_l[0], div_y + 12 - bb_l[1]),
+                lbl,
+                font=f_lbl,
+                fill=(195, 208, 225, 255),
+            )
+            bb_v = draw.textbbox((0, 0), val, font=f_val)
+            draw.text(
+                (col_cx - (bb_v[2] - bb_v[0]) // 2 - bb_v[0], div_y + 44 - bb_v[1]),
+                val,
+                font=f_val,
+                fill=val_color,
+            )
+
+        if has_sub:
+            bb_s = draw.textbbox((0, 0), card.subtitle, font=f_sub)
+            draw.text(
+                (cx + (card_w - (bb_s[2] - bb_s[0])) // 2 - bb_s[0], cy + card_h - 34 - bb_s[1]),
+                card.subtitle,
+                font=f_sub,
+                fill=(185, 198, 216, 240),
+            )
+
+        img.save(out_path)
+        return out_path
+
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    f_title = _font(21)
+    f_lbl = _font(18)
+    f_val = _font(30)
+    f_sub = _font(16)
+
+    bb_t = draw.textbbox((0, 0), card.title, font=f_title)
+    bb_ll = draw.textbbox((0, 0), card.left_label, font=f_lbl)
+    bb_lv = draw.textbbox((0, 0), card.left_value, font=f_val)
+    bb_rl = draw.textbbox((0, 0), card.right_label, font=f_lbl)
+    bb_rv = draw.textbbox((0, 0), card.right_value, font=f_val)
+    col_need = max(
+        bb_ll[2] - bb_ll[0],
+        bb_lv[2] - bb_lv[0],
+        bb_rl[2] - bb_rl[0],
+        bb_rv[2] - bb_rv[0],
+        _s(140),
+    ) + _s(36)
+    has_sub = bool(card.subtitle and card.subtitle.strip())
+    sub_w = (draw.textbbox((0, 0), card.subtitle, font=f_sub)[2] + _s(40)) if has_sub else 0
+    card_w = min(_s(540), max(_s(340), col_need * 2, (bb_t[2] - bb_t[0]) + _s(48), sub_w))
+    card_h = _s(154) if has_sub else _s(126)
+
+    cx = W - card_w - _s(28)
+    cy = _s(22)
+    draw.rounded_rectangle(
+        (cx, cy, cx + card_w, cy + card_h),
+        radius=_s(14),
+        fill=(12, 16, 24, 224),
+        outline=(245, 180, 45, 225),
+        width=_s(2),
+    )
+    draw.text(
+        (cx + (card_w - (bb_t[2] - bb_t[0])) // 2 - bb_t[0], cy + _s(12) - bb_t[1]),
+        card.title,
+        font=f_title,
+        fill=(248, 196, 48, 255),
+    )
+    div_y = cy + _s(44)
+    draw.line([(cx + _s(16), div_y), (cx + card_w - _s(16), div_y)], fill=(255, 255, 255, 48), width=max(1, _s(1)))
+
+    mid_x = cx + card_w // 2
+    col_bot = cy + card_h - (_s(34) if has_sub else _s(14))
+    draw.line([(mid_x, div_y + _s(8)), (mid_x, col_bot)], fill=(255, 255, 255, 42), width=max(1, _s(1)))
+
+    col_w = card_w // 2
+    for col_idx, (lbl, bb_l, val, bb_v, val_color) in enumerate((
+        (card.left_label, bb_ll, card.left_value, bb_lv, (255, 255, 255, 255)),
+        (card.right_label, bb_rl, card.right_value, bb_rv, (248, 196, 48, 255)),
+    )):
+        col_cx = cx + col_idx * col_w + col_w // 2
+        draw.text(
+            (col_cx - (bb_l[2] - bb_l[0]) // 2 - bb_l[0], div_y + _s(10) - bb_l[1]),
+            lbl,
+            font=f_lbl,
+            fill=(195, 208, 225, 255),
+        )
+        draw.text(
+            (col_cx - (bb_v[2] - bb_v[0]) // 2 - bb_v[0], div_y + _s(36) - bb_v[1]),
+            val,
+            font=f_val,
+            fill=val_color,
+        )
+
+    if has_sub:
+        bb_s = draw.textbbox((0, 0), card.subtitle, font=f_sub)
+        draw.text(
+            (cx + (card_w - (bb_s[2] - bb_s[0])) // 2 - bb_s[0], cy + card_h - _s(28) - bb_s[1]),
+            card.subtitle,
+            font=f_sub,
+            fill=(185, 198, 216, 240),
+        )
+
+    img.save(out_path)
+    return out_path

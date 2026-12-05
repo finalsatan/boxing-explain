@@ -10,17 +10,20 @@
 
 from __future__ import annotations
 
+import io
 import json
+import math
 import re
 import subprocess
 from pathlib import Path
 
 import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
 from .evidence import EditMap, EvidenceManifest, load_edit_map, load_evidence_manifest, sha256_file
 from .artifacts import model_fingerprint, render_work_dir
 from .quality import MAX_CPS_DEVIATION
-from .schemas import AuditReport, NarrationManifest, RoundAnalysis
+from .schemas import AuditReport, NarrationManifest, RoundAnalysis, TimelinePlan
 
 _BELL_SPOILER_RE = re.compile(r"(铃声|铃响|钟声|钟响|回合结束|结束了|打完了|冲着角台笑)")
 _EVIDENCE_MANIFEST_REF_RE = re.compile(r"^manifest:([0-9a-f]{8,64}):([^@]*)@(-?\d+)-(-?\d+)ms$")
@@ -176,6 +179,72 @@ def build_sync_sheets(
     return sheets
 
 
+def build_live_sync_sheets(
+    parts_dir: Path,
+    out_dir: Path,
+    timeline: TimelinePlan,
+    *,
+    analysis: RoundAnalysis | None = None,
+) -> list[Path]:
+    """为原速伴随解说生成音画对照总览图 sync_live_commentary.jpg（每条解说抽 1 帧并叠加顶部标签）。"""
+    if not parts_dir.exists() or not timeline.live_segments:
+        return []
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fallback_live = sorted(parts_dir.glob("*_live.mp4"))
+    tile_w, tile_h = 640, 360
+    tiles: list[Image.Image] = []
+
+    try:
+        font = ImageFont.load_default(size=18)
+    except TypeError:
+        font = ImageFont.load_default()
+
+    for idx, seg in enumerate(timeline.live_segments):
+        matches = sorted(parts_dir.glob(f"*{seg.seg_index:02d}a_live.mp4"))
+        if matches:
+            part_mp4 = matches[0]
+        elif idx < len(fallback_live):
+            part_mp4 = fallback_live[idx]
+        else:
+            continue
+
+        for sc in seg.scheduled:
+            sample_t = max(0.0, sc.rel_start + min(1.0, sc.duration * 0.35))
+            proc = subprocess.run(
+                [
+                    "ffmpeg", "-v", "error",
+                    "-ss", f"{sample_t:.3f}",
+                    "-i", str(part_mp4),
+                    "-frames:v", "1",
+                    "-vf", f"scale={tile_w}:{tile_h}:force_original_aspect_ratio=decrease,pad={tile_w}:{tile_h}:(ow-iw)/2:(oh-ih)/2",
+                    "-f", "image2pipe", "-vcodec", "png", "-",
+                ],
+                capture_output=True,
+            )
+            if proc.returncode != 0 or not proc.stdout:
+                continue
+            tile = Image.open(io.BytesIO(proc.stdout)).convert("RGB")
+            draw = ImageDraw.Draw(tile)
+            label = f"{sc.key} @ {sc.orig_start:.1f}s"
+            draw.rectangle((0, 0, tile_w, 30), fill=(12, 16, 24))
+            draw.text((10, 5), label, fill=(248, 224, 92), font=font)
+            tiles.append(tile)
+
+    if not tiles:
+        return []
+
+    cols = min(3, len(tiles))
+    rows = math.ceil(len(tiles) / cols)
+    sheet = Image.new("RGB", (cols * tile_w, rows * tile_h), (14, 16, 20))
+    for i, tile in enumerate(tiles):
+        r, c = divmod(i, cols)
+        sheet.paste(tile, (c * tile_w, r * tile_h))
+
+    out_path = out_dir / "sync_live_commentary.jpg"
+    sheet.save(out_path, quality=88)
+    return [out_path]
+
+
 def check_scene_cuts_for_analysis(
     video: Path,
     analysis: RoundAnalysis,
@@ -235,6 +304,7 @@ def audit_round_video(
     extract_frames: bool = True,
 ) -> AuditReport:
     """结构化成片质量审计：输出 AuditReport 并落盘 cache_round_dir/audit_report.json。"""
+    from .fact_extractor import load_round_facts
     from .linter import lint_analysis
 
     info = _ffprobe_json(video_path)
@@ -331,13 +401,19 @@ def audit_round_video(
                 needs_human_listen.append(key)
 
     sync_sheets = [str(p) for p in build_sync_sheets(parts_dir, audit_dir)] if (extract_frames and compatible_parts and parts and record_path.exists()) else []
-    lint_issues = lint_analysis(analysis) if analysis is not None else []
+    facts = load_round_facts(cache_round_dir) if analysis is not None else None
+    lint_issues = lint_analysis(analysis, facts=facts) if analysis is not None else []
+    timeline: TimelinePlan | None = None
     if analysis is not None and manifest is not None:
         from .planner import plan_round_timeline
         timeline = plan_round_timeline(analysis, manifest)
         warnings.extend(timeline.blocking_errors)
         warnings.extend(f"{fix.key} 配音超出可用时窗" for fix in timeline.overflow_fixes)
         warnings.extend(f"{fix.key} 定格 {fix.hold_duration}s > {fix.max_hold_duration}s" for fix in timeline.timing_fixes)
+    if extract_frames and compatible_parts and parts and record_path.exists() and timeline is not None:
+        sync_sheets.extend(
+            str(p) for p in build_live_sync_sheets(parts_dir, audit_dir, timeline, analysis=analysis)
+        )
 
     edit_map_path, edit_map_warnings = audit_edit_map(work_dir, total_dur)
     warnings.extend(edit_map_warnings)

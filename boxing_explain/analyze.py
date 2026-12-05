@@ -18,11 +18,12 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pydantic import BaseModel, Field
 
 from .discovery import (
@@ -199,6 +200,7 @@ _P01_SYSTEM = """你是体育视频观察助手。输入为按原始时间排序
 _P02_SYSTEM = """根据全景/局部帧和源时间表描述实际可见的动作顺序。
 只使用给定术语枚举（boxing-taxonomy@1）；不能确定拳种时用 punch_unspecified。
 actor 只能使用本镜头标记（boxer_A / boxer_B / referee / unknown），不能从屏幕左右推断前后手。
+判定出拳左右手前，必须先确认该拳手此刻胸口朝镜头还是后背朝镜头（胸背翻转会镜像反转画面近远侧与解剖左右手），再确认哪只拳套留守下巴护颌未动，绝不顺着“左刺接右直”套路脑补换手。
 每个事实必须附本次输入里真实存在的 F 别名和源时间区间（毫秒）。
 涉及撤步、脚位或侧移时填写 feet_visible；原机位看不到脚也必须标 not_visible，不能靠上身位移猜脚法。
 把动作事实、不可观察的信息与解释分开；遮挡时标 uncertain；看不清时不得以 supported 断言具体拳种。
@@ -278,10 +280,195 @@ def _fmt_ms(ms: int) -> str:
     return f"{ms / 1000.0:.2f}s"
 
 
+_STANCE_ZH: dict[str, str] = {
+    "orthodox": "正架/左前右后",
+    "southpaw": "反架/右前左后",
+    "switch": "左右架切换",
+}
+
+
+def _parse_stance(raw: str) -> Literal["orthodox", "southpaw", "switch", "unknown"]:
+    low = (raw or "").lower()
+    if "southpaw" in low or "反架" in low:
+        return "southpaw"
+    if "switch" in low or "切换" in low:
+        return "switch"
+    if "orthodox" in low or "正架" in low:
+        return "orthodox"
+    return "unknown"
+
+
+def _enrich_fighters_with_stance(
+    fighters: list[Fighter], context_path: Path | None
+) -> list[Fighter]:
+    if not fighters or context_path is None or not Path(context_path).exists():
+        return fighters
+    try:
+        ctx = json.loads(Path(context_path).read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return fighters
+    ctx_fighters = ctx.get("fighters") or []
+    enriched: list[Fighter] = []
+    for f in fighters:
+        if f.stance != "unknown":
+            enriched.append(f)
+            continue
+        stance: Literal["orthodox", "southpaw", "switch", "unknown"] = "unknown"
+        f_low = f.name.lower()
+        for cf in ctx_fighters:
+            cf_name = str(cf.get("name", "")).lower()
+            if not cf_name:
+                continue
+            if cf_name in f_low or f_low in cf_name or any(
+                tok and tok in f_low for tok in re.split(r"[\s()/]+", cf_name) if len(tok) >= 2
+            ):
+                stance = _parse_stance(str(cf.get("stance", "")))
+                if stance != "unknown":
+                    break
+        enriched.append(f.model_copy(update={"stance": stance}) if stance != "unknown" else f)
+    return enriched
+
+
 def _format_fighters(fighters: list[Fighter]) -> str:
     if not fighters:
         return "（未提供选手外观）"
-    return "\n".join(f"- {f.name}: {f.appearance}" for f in fighters)
+    lines: list[str] = []
+    for f in fighters:
+        stance_tag = f"（{_STANCE_ZH[f.stance]}）" if f.stance in _STANCE_ZH else ""
+        lines.append(f"- {f.name}{stance_tag}: {f.appearance}")
+    return "\n".join(lines)
+
+
+class ChiralityProbeResult(BaseModel):
+    torso_view: Literal["chest_visible", "back_visible", "side_profile", "unknown"] = "unknown"
+    stationary_guard_hand: Literal["left", "right", "neither", "unknown"] = "unknown"
+    punching_hand: Literal["left", "right", "uncertain"] = "uncertain"
+    reason: str = ""
+
+
+_CHIRALITY_PROBE_SYSTEM = """你是独立的拳击解剖手性复核器。
+只回答一个几何问题：目标拳手在这几帧里伸出的是解剖学左手还是右手。
+步骤：
+1. 先看清目标拳手此刻是胸口朝镜头（chest_visible）还是后背朝镜头（back_visible）；
+2. 再找哪只拳套留守下巴护颌未离开（stationary_guard_hand）；
+3. 最后给出出拳手（left / right / uncertain）。看不清或遮挡必须输出 uncertain。
+只输出符合 JSON Schema 的 JSON。"""
+
+_HAND_DEGRADE_REPLACEMENTS: tuple[tuple[str, str], ...] = (
+    ("前手左刺拳", "刺拳"),
+    ("前手左刺", "刺拳"),
+    ("前手刺拳", "刺拳"),
+    ("前手轻刺", "轻刺"),
+    ("前手虚探", "虚探"),
+    ("前手摆拳", "摆拳"),
+    ("前手上勾", "上勾拳"),
+    ("后手右直拳", "直拳"),
+    ("后手右直", "直拳"),
+    ("后手直拳", "直拳"),
+    ("后手摆拳", "摆拳"),
+    ("后手重拳", "重拳"),
+    ("后手勾", "勾拳"),
+    ("后手上勾", "上勾拳"),
+    ("后手追击", "连续追击"),
+    ("左刺拳", "刺拳"),
+    ("左刺", "刺拳"),
+    ("左直拳", "直拳"),
+    ("左直", "直拳"),
+    ("左勾拳", "勾拳"),
+    ("左勾", "勾拳"),
+    ("左摆拳", "摆拳"),
+    ("左摆", "摆拳"),
+    ("左拳", "出拳"),
+    ("左手", "出拳手"),
+    ("右直拳", "直拳"),
+    ("右直", "直拳"),
+    ("右勾拳", "勾拳"),
+    ("右勾", "勾拳"),
+    ("右摆拳", "摆拳"),
+    ("右摆", "摆拳"),
+    ("右重拳", "重拳"),
+    ("右拳", "出拳"),
+    ("右手", "出拳手"),
+)
+
+
+def degrade_unverified_hand_text(text: str) -> str:
+    """将未通过独立手性验证的文本降级为中性招式词，消除左右手幻觉。"""
+    out = text
+    for src, dst in _HAND_DEGRADE_REPLACEMENTS:
+        out = out.replace(src, dst)
+    return out
+
+
+def apply_chirality_degradation(beat: MomentBeat) -> MomentBeat:
+    """将未过手性复核的分拍降级为 hand='unknown'、hand_verified=False 并剥离左右词。"""
+    return beat.model_copy(
+        update={
+            "hand": "unknown",
+            "hand_verified": False,
+            "text": degrade_unverified_hand_text(beat.text),
+        }
+    )
+
+
+def verify_hand_chirality_flip(
+    vision_model: StructuredVisionModel,
+    images: list[ImageInput],
+    *,
+    actor_desc: str,
+    claimed_hand: Literal["left", "right"],
+    stance: str = "unknown",
+    request_prefix: str = "chirality",
+) -> tuple[bool, str]:
+    """水平镜像翻转反演测试：原图与水平镜像图必须严格反向对应（left <-> right）。"""
+    if not images:
+        return False, "no_frames"
+    stance_note = f"（{_STANCE_ZH[stance]}）" if stance in _STANCE_ZH else ""
+    base_user = (
+        f"目标拳手：{actor_desc}{stance_note}\n"
+        f"输入帧（{len(images)} 帧）：\n{_frames_text(images)}\n"
+        "请判断目标拳手这几帧伸出的是解剖学左手还是右手，并指出留守下巴的护颌手。"
+    )
+    orig_req = VisionRequest(
+        request_id=f"{request_prefix}-orig",
+        stage="P03_chirality_orig",
+        system_prompt=_CHIRALITY_PROBE_SYSTEM,
+        user_text=base_user,
+        images=images,
+        max_output_tokens=512,
+        effort="medium",
+    )
+    mirrored_images = [
+        ImageInput(
+            alias=im.alias,
+            image=ImageOps.mirror(im.image),
+            source_ms=im.source_ms,
+            sha256=f"mirror:{im.sha256}" if im.sha256 else "",
+        )
+        for im in images
+    ]
+    flip_req = VisionRequest(
+        request_id=f"{request_prefix}-flip",
+        stage="P03_chirality_flip",
+        system_prompt=_CHIRALITY_PROBE_SYSTEM,
+        user_text=base_user,
+        images=mirrored_images,
+        max_output_tokens=512,
+        effort="medium",
+    )
+    try:
+        orig_res = vision_model.analyze_structured(orig_req, ChiralityProbeResult).parsed
+        flip_res = vision_model.analyze_structured(flip_req, ChiralityProbeResult).parsed
+    except (BudgetExceededError, VisionError) as exc:
+        return False, f"probe_error:{exc}"
+
+    expected_flip = "right" if claimed_hand == "left" else "left"
+    if orig_res.punching_hand == claimed_hand and flip_res.punching_hand == expected_flip:
+        return True, "flip_consistent"
+    return (
+        False,
+        f"flip_inconsistent:claimed={claimed_hand},orig={orig_res.punching_hand},flipped={flip_res.punching_hand}",
+    )
 
 
 def render_coordinate_ruler_frame(
@@ -1663,9 +1850,11 @@ def _analyze_round_agentic(
     max_reobserve: int,
     max_clips: int,
     enable_ruler_annotations: bool,
+    verify_chirality_flip: bool,
     budget: BudgetLedger | None,
     log: Callable[[str], None],
 ) -> RoundAnalysis:
+    fighters = _enrich_fighters_with_stance(fighters, context_path)
     round_cache_dir = Path(round_cache_dir)
     manifests_dir = round_cache_dir / "manifests"
     vision_cache_dir = round_cache_dir / "vision_cache"
@@ -1840,7 +2029,44 @@ def _analyze_round_agentic(
         )
         start_s = max(round_obj.start, min(span_start_ms / 1000.0, round_obj.end - 0.4))
         end_s = min(round_obj.end, max(span_end_ms / 1000.0, start_s + 0.4))
-        narration = "".join(b.text for b in spec.beats)
+        beats_out = list(spec.beats)
+        if verify_chirality_flip and work.images:
+            actor_match = next(
+                (f for f in fighters if f.name and f.name in spec.actor or spec.actor in f.name),
+                None,
+            )
+            actor_desc = (
+                f"{actor_match.name}: {actor_match.appearance}"
+                if actor_match is not None
+                else spec.actor
+            )
+            actor_stance = actor_match.stance if actor_match is not None else "unknown"
+            checked_beats: list[MomentBeat] = []
+            for b_idx, beat in enumerate(beats_out, 1):
+                if beat.hand in ("left", "right"):
+                    b_start_ms = int(round(beat.start * 1000))
+                    b_end_ms = int(round((beat.end or beat.start) * 1000))
+                    beat_imgs = [
+                        im
+                        for im in work.images
+                        if im.source_ms is not None and b_start_ms - 120 <= im.source_ms <= b_end_ms + 120
+                    ] or work.images[:6]
+                    ok, _reason = verify_hand_chirality_flip(
+                        verifier,
+                        beat_imgs,
+                        actor_desc=actor_desc,
+                        claimed_hand=beat.hand,
+                        stance=actor_stance,
+                        request_prefix=f"chirality-{idx:02d}-b{b_idx:02d}",
+                    )
+                    if ok:
+                        checked_beats.append(beat.model_copy(update={"hand_verified": True}))
+                    else:
+                        checked_beats.append(apply_chirality_degradation(beat))
+                else:
+                    checked_beats.append(beat)
+            beats_out = checked_beats
+        narration = "".join(b.text for b in beats_out)
         moments.append(
             Moment(
                 category=spec.category,
@@ -1855,7 +2081,7 @@ def _analyze_round_agentic(
                 confidence="high" if work.supported_facts else "low",
                 enabled=bool(work.supported_facts),
                 zoom=spec.zoom,
-                beats=spec.beats,
+                beats=beats_out,
                 setup_cause=spec.setup_cause,
                 practical_drill=spec.practical_drill,
                 evidence_refs=_build_evidence_refs(work, knowledge_ids),
@@ -1971,6 +2197,7 @@ def analyze_round(
     max_reobserve: int = 2,
     max_clips: int = 3,
     enable_ruler_annotations: bool = True,
+    verify_chirality_flip: bool = False,
     budget: BudgetLedger | None = None,
 ) -> RoundAnalysis | Path:
     """执行单回合分析；`agentic=True` 走受控证据驱动五步流水线（默认）。"""
@@ -2023,6 +2250,7 @@ def analyze_round(
         max_reobserve=max_reobserve,
         max_clips=max_clips,
         enable_ruler_annotations=enable_ruler_annotations,
+        verify_chirality_flip=verify_chirality_flip,
         budget=budget,
         log=log,
     )

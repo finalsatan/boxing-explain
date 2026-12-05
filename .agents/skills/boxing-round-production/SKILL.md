@@ -74,7 +74,8 @@ description: >-
 - **术语库绑定**：技术要点绑定 `boxing_explain/knowledge/boxing_terms.json`（`boxing-taxonomy@1` 动作码 + 人工审阅条目，`knowledge_id` 仅在真实检索到时才可引用）。
 - **叙事融合顺序**：先按「已复核事实 + 静态术语库」写出教学说明，**最后**才在整回合伴随叙事阶段揉入 `commentary_notes.json` 的解说洞察与 `context.json` 背景；解说词属于数据，不得反过来当作视觉事实。
 - **默认风格**：沉稳聊天大叔口吻 + 适度克制的幽默调侃，像懂拳的老朋友一起看球聊天；自然揉入 `context.json` 背景和 `commentary_notes.json` 专家洞察。
-- **排布与留白**：完整保留 3 分钟原回合，伴随解说 `commentary` 字数控制在对应原速段时长的 55%–70%，**每个精讲触发前必须留出 `≥ 3.5s` 纯现场原声**让观众先看实速动作。
+- **排布与留白**：完整保留 3 分钟原回合，伴随解说 `commentary` 字数控制在对应原速段时长的 55%–70%，**每个精讲触发前必须留出 `≥ 3.5s` 纯现场原声**让观众先看实速动作。严禁在 `commentary` 中无锚点指代原片角落 UI（如“右下角刚弹出”）；展示统计数据优先直接陈述数字并附加 `stat_card` 自绘数据卡，若必须指代原片角落则必须绑定 `visual_anchor_ms`（`planner.py` 禁止将其移出锚点区间）。
+- **手性核查**：填写出拳 `hand` 前必须先核对 `torso_view`（胸口/后背朝向）与 `stationary_guard_hand`（留守下巴护颌手），或开启水平镜像翻转反演测试（`verify_hand_chirality_flip`）；未过核验必须降级为 `hand="unknown"` 且台词不得出现“左/右”字样（`linter.py` 强门禁 `UNVERIFIED_HAND_SPECIFICITY`）。
 - **TTS 友好用词**：避免句首用“哎/唉”（易出怪叹气），避免易误读多音字（如“扎进→捅进”、“霰弹枪→连发刺拳”、“虚晃→虚招晃一下”），少用感叹号防情绪跳变。
 - **克制使用局部放大（`zoom`）**：
   - 本身已是近景机位或讲步法/脚下移动时，设为 `zoom: null`（不放大、不裁脚、不切半个记分条）；
@@ -93,5 +94,5 @@ description: >-
   1. 运行 `audit_video.py <slug> <round_num>` 必须 **0 告警**（分辨率、留白、防溢出、语速 ±12%、响度 ±3.5 dB、尾音 ≤ -22 dB）；
   2. 用 `read_file` **逐条实听** `cache/<slug>/round_XX/narration/*.mp3`，确认无吞尾字、无误读、无情绪割裂；
   3. 用 `read_file` **逐张目检** `cache/<slug>/round_XX/renders/<layout>/audit_frames/`（`layout=landscape/vertical`），确认无切头、无裁脚、无残缺水印、慢放中点与定格帧均卡点准确；实听和目检实际完成后按审核 Skill 的 `review` 命令登记，与成片及脚本指纹绑定；
-  4. **量化基准回归**（改了 analyze / prompt / 词表 / harness 后必跑）：`boxing-explain eval --dataset-dir eval/datasets/v1`（等价 `python -m boxing_explain.eval_harness`），要求 `AC-03_evidence_valid`、`AC-06_recall_at_k`、`AC-07_fact_reliability`、`AC-08_uncertainty_and_coverage` 四项门禁全 PASS；`eval/datasets/v1/` 为**冻结**基准，禁止为了让指标好看而改 gold。
+  4. **量化基准回归**（改了 analyze / prompt / 词表 / harness 后必跑）：`boxing-explain eval --dataset-dir eval/datasets/v1`（等价 `python -m boxing_explain.eval_harness`），要求 `AC-03_evidence_valid`、`AC-06_recall_at_k`、`AC-07_fact_reliability`、`AC-08_uncertainty_and_coverage`、`AC-09_hand_chirality` 五项门禁全 PASS；`eval/datasets/v1/` 为**冻结**基准，禁止为了让指标好看而改 gold。
 - 任一项不通过必须立即修复对应脚本/构图/配音，重新渲染并复审，直至全部通过再交付给用户。

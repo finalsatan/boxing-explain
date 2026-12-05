@@ -13,6 +13,10 @@ from pydantic import BaseModel, Field
 class Fighter(BaseModel):
     name: str = Field(description="选手姓名；不知道就写 'A' / 'B'")
     appearance: str = Field(description="可在画面中辨认的外观：短裤颜色、拳套颜色、肤色、纹身、发型等")
+    stance: Literal["orthodox", "southpaw", "switch", "unknown"] = Field(
+        default="unknown",
+        description="架势：orthodox=右势(左前右后)/southpaw=左势(右前左后)/switch=左右切换/unknown=未知",
+    )
 
 
 class TimelineSpan(BaseModel):
@@ -85,10 +89,32 @@ class ZoomSpec(BaseModel):
     cy: float = Field(default=0.5, ge=0.0, le=1.0, description="聚焦中心纵坐标（0-1）")
 
 
+class StatCardSpec(BaseModel):
+    """自绘半透明高对比统计卡片规格（替代依赖转播原画角落字幕）。"""
+    title: str
+    left_label: str
+    left_value: str
+    right_label: str
+    right_value: str
+    subtitle: str = ""
+
+
 class CommentaryLine(BaseModel):
     """完整回合原速播放期间的伴随式解说词。"""
     start: float = Field(description="该句解说开始切入的原视频秒数")
     text: str = Field(description="中文口语伴随解说词（轻松看球聊天风格，1-2 句）")
+    visual_anchor_ms: Optional[tuple[int, int]] = Field(
+        default=None,
+        description="可选视觉锚点原视频区间 (start_ms, end_ms)，用于绑定转播弹窗/画面角落事件",
+    )
+    anchor_frame: Optional[str] = Field(
+        default=None,
+        description="可选视觉锚点核验帧路径或证据别名",
+    )
+    stat_card: Optional[StatCardSpec] = Field(
+        default=None,
+        description="可选自绘统计卡片，在伴随解说播放期间叠加于画面安全区",
+    )
 
 
 class FreezeAnnotation(BaseModel):
@@ -107,7 +133,7 @@ class FreezeAnnotation(BaseModel):
 
 # ---------- 第一性原理物理事实（手性/拳重）----------
 
-HandSide = Literal["left", "right", "both", "none"]
+HandSide = Literal["left", "right", "both", "none", "unknown"]
 PowerLevel = Literal["feint_post", "light_probe", "crisp_snap", "heavy_power", "defense_move"]
 
 
@@ -164,6 +190,18 @@ class MomentBeat(BaseModel):
             "物理发力等级：feint_post(虚晃/伸臂顶架) / light_probe(轻刺点控) / "
             "crisp_snap(冷脆快拳) / heavy_power(蹬转重拳) / defense_move(纯防守移动)"
         ),
+    )
+    torso_view: Literal["chest_visible", "back_visible", "side_profile", "unknown"] = Field(
+        default="unknown",
+        description="躯干朝向视角：chest_visible / back_visible / side_profile / unknown",
+    )
+    stationary_guard_hand: Literal["left", "right", "neither", "unknown"] = Field(
+        default="unknown",
+        description="出拳瞬间停留在护头/下巴位的静止防守手别",
+    )
+    hand_verified: Optional[bool] = Field(
+        default=None,
+        description="是否已完成逐帧手性核验；为 False 时禁止台词出现明确左右/前后手词",
     )
 
 
@@ -256,6 +294,22 @@ class BeatPhysicalFacts(BaseModel):
     target_recoil_score: float = Field(ge=0.0, description="触点后上半身受迫运动能量")
     impact_transient_db: float = Field(description="100-2500Hz 皮革击打频段 20ms 峰值包络相对底噪突显度（dB，全静音为 0.0）")
     suggested_power_level: PowerLevel = Field(description="依据五维物理量判定的发力等级")
+    dominant_hand: Literal["left", "right", "unknown"] = Field(
+        default="unknown",
+        description="实测主导运动手别（left / right / unknown），用于与脚本 hand 字段交叉校验",
+    )
+    hand_displacement_ratio: Optional[float] = Field(
+        default=None,
+        description="主导手相对另一侧的位移比值",
+    )
+
+
+class HudOverlayEvent(BaseModel):
+    """转播画面角落 HUD/统计卡片自动检测事件。"""
+    region: str
+    start: float
+    end: float
+    confidence: float = 1.0
 
 
 class MomentPhysicalFacts(BaseModel):
@@ -272,6 +326,7 @@ class RoundPhysicalFacts(BaseModel):
     schema_version: str = "1.0"
     round_number: int
     moments: list[MomentPhysicalFacts] = Field(default_factory=list)
+    hud_overlays: list[HudOverlayEvent] = Field(default_factory=list)
 
     def beat_facts(self, moment_index: int, beat_index: int) -> BeatPhysicalFacts | None:
         for m in self.moments:

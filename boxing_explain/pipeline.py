@@ -211,10 +211,15 @@ def stage_segment(paths: FightPaths, *, force: bool = False, log: Callable[[str]
         raise FileNotFoundError(f"请先执行 fetch，未找到 {video}")
     cues = load_subtitles(paths.fight_dir) or load_subtitles(paths.cache_dir)
     info = json.loads((paths.fight_dir / "info.json").read_text(encoding="utf-8")) if (paths.fight_dir / "info.json").exists() else {}
-    seg = run_segment(video, cues, paths.cache_dir, title=info.get("title", paths.slug), log=log)
     paths.segmentation_json.parent.mkdir(parents=True, exist_ok=True)
-    paths.segmentation_json.write_text(seg.model_dump_json(indent=2), encoding="utf-8")
-    return seg
+    return run_segment(
+        video,
+        cues,
+        info.get("title") or paths.match_title(),
+        paths.segmentation_json,
+        force=force,
+        log=log,
+    )
 
 
 def stage_analyze(

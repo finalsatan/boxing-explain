@@ -1,5 +1,7 @@
 """测试回合切分规则 merge_rounds。"""
 
+from pathlib import Path
+
 from boxing_explain.schemas import TimelineSpan
 from boxing_explain.segment import merge_rounds
 
@@ -49,3 +51,42 @@ def test_merge_rounds_keeps_valid_partial_fight_hints():
     ]
     rounds = merge_rounds(spans)
     assert [r.number for r in rounds] == [5, 6]
+
+
+def test_stage_segment_wires_arguments_and_respects_force(tmp_path: Path, monkeypatch):
+    from PIL import Image
+    from boxing_explain import segment as segment_mod
+    from boxing_explain.pipeline import FightPaths, stage_segment
+    from boxing_explain.schemas import Fighter, TimelineBatch
+
+    paths = FightPaths(slug="2026-01-01_a-vs-b", root=tmp_path)
+    paths.cache_dir.mkdir(parents=True, exist_ok=True)
+    (paths.cache_dir / "video.mp4").write_bytes(b"fake-mp4")
+    paths.fight_dir.mkdir(parents=True, exist_ok=True)
+    (paths.fight_dir / "info.json").write_text('{"title": "A vs B"}', encoding="utf-8")
+
+    llm_calls = {"count": 0}
+    tiny_img = Image.new("RGB", (4, 4))
+    monkeypatch.setattr(segment_mod, "duration", lambda _p: 90.0)
+    monkeypatch.setattr(segment_mod, "extract_frames", lambda *a, **kw: [(0.0, tiny_img)])
+    monkeypatch.setattr(segment_mod, "contact_sheets", lambda *a, **kw: [(tiny_img, 0.0, 90.0)])
+
+    def fake_ask(_sys, _content, _schema, **_kw):
+        llm_calls["count"] += 1
+        return TimelineBatch(
+            fighters=[Fighter(name="A", appearance="red"), Fighter(name="B", appearance="blue")],
+            spans=[TimelineSpan(start=10.0, end=80.0, state="live", round_hint=1)],
+        )
+
+    monkeypatch.setattr(segment_mod.llm, "ask", fake_ask)
+
+    seg = stage_segment(paths, log=lambda _msg: None)
+    assert llm_calls["count"] == 1
+    assert paths.segmentation_json.exists()
+    assert len(seg.rounds) == 1
+    assert seg.rounds[0].number == 1
+
+    # force=True 时必须重新切分，不能被 segment() 内部缓存短路
+    seg_forced = stage_segment(paths, force=True, log=lambda _msg: None)
+    assert llm_calls["count"] == 2
+    assert len(seg_forced.rounds) == 1

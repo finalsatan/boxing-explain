@@ -957,3 +957,35 @@ def test_rank_temporal_spread_prevents_early_round_clustering() -> None:
     assert "cand-04" in chosen_ids
     assert "cand-05" in chosen_ids
     assert "cand-03" not in chosen_ids, "紧邻前段的 cand-03 不应挤掉中后段候选"
+
+
+def test_cache_hit_with_precomputed_sha256_skips_jpeg_encoding(tmp_path: Path, monkeypatch) -> None:
+    from pydantic import BaseModel
+    from boxing_explain import vision_adapter as va
+
+    img = Image.new("RGB", (64, 64), (10, 20, 30))
+    req = VisionRequest(
+        request_id="req-fast-cache",
+        stage="P01",
+        system_prompt="sys",
+        user_text="user",
+        images=[ImageInput(alias="F001", image=img, source_ms=0, sha256="a" * 64)],
+        manifest_id="m01",
+    )
+    model = FakeVisionModel(
+        cache_dir=tmp_path,
+        budget=BudgetLedger(),
+        rule=lambda _r, _s: {"value": 42},
+    )
+
+    class OutSchema(BaseModel):
+        value: int
+
+    first = model.analyze_structured(req, OutSchema)
+    assert first.cached is False
+
+    monkeypatch.setattr(va, "encode_jpeg", lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("should not encode")))
+    second = model.analyze_structured(req, OutSchema)
+    assert second.cached is True
+    assert second.parsed.value == 42
+    assert second.cache_key == first.cache_key

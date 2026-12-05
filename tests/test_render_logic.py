@@ -169,3 +169,65 @@ def test_plan_beat_timing_freeze_slow_and_clamp():
     p_norm = _plan_beat_timing(b_norm, clip_dur=1.5, is_last=True)
     assert p_norm["speed"] == 1.0
     assert p_norm["total_dur"] >= 2.2
+
+
+def test_render_moment_beats_hud_title_uses_moment_count(tmp_path: Path, monkeypatch):
+    from boxing_explain import render as render_mod
+    from boxing_explain.schemas import Moment
+
+    captured_titles: list[str] = []
+    monkeypatch.setattr(render_mod, "_prepare_intra_window", lambda _v, _s, _d, out: out)
+    monkeypatch.setattr(render_mod, "_extract_frame", lambda _s, _t, out, zoom=None: out)
+    monkeypatch.setattr(render_mod, "run", lambda _cmd: None)
+    monkeypatch.setattr(render_mod, "duration", lambda _p: 1.5)
+    monkeypatch.setattr(
+        render_mod,
+        "_render_hud_png",
+        lambda path, **kwargs: captured_titles.append(kwargs["title_text"]) or path,
+    )
+
+    moment = Moment(
+        category="counter",
+        title="拉反击",
+        start=10.0,
+        end=12.0,
+        key_time=11.0,
+        actor="红方",
+        techniques=["右直拳"],
+        narration="精讲",
+        teaching_point="看重心",
+        confidence="high",
+        replay_normal_after=False,
+        beats=[
+            MomentBeat(mode="slow", start=10.0, end=11.0, text="慢放看启动。"),
+            MomentBeat(mode="freeze", start=11.0, text="停住看站位。", show_teaching_point=True),
+        ],
+    )
+    clips = [_fake_clip("b01", 1.5), _fake_clip("b02", 1.5)]
+    render_mod._render_moment_beats(
+        tmp_path / "src.mp4",
+        0.0,
+        30.0,
+        0.0,
+        moment,
+        idx=2,
+        total=4,
+        beat_clips=clips,
+        out_mp4=tmp_path / "out.mp4",
+        tmp_dir=tmp_path,
+        layout="landscape",
+    )
+    assert captured_titles
+    assert all(t == "精讲 2/4 · 拉反击" for t in captured_titles), captured_titles
+
+
+def test_schedule_commentary_has_no_dead_zone():
+    pairs = [
+        (CommentaryLine(start=123.05, text="边界前"), _fake_clip("live_01", 1.5)),
+        (CommentaryLine(start=129.2, text="段尾前"), _fake_clip("live_02", 0.4)),
+    ]
+    # 相邻段 [100, 123.6] (has_following_moment=True) 与收尾段 [123.6, 130.0] (has_following_moment=False)
+    sched1 = _schedule_commentary(pairs, seg_start=100.0, seg_end=123.6, has_following_moment=True)
+    sched2 = _schedule_commentary(pairs, seg_start=123.6, seg_end=130.0, has_following_moment=False)
+    assert [c.audio_path.name for _, c in sched1] == ["live_01.mp3"]
+    assert [c.audio_path.name for _, c in sched2] == ["live_02.mp3"]
