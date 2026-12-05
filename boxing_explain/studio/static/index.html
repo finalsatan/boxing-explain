@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Boxing Studio — 解说视频流水线工作台</title>
+<style>
+  :root {
+    --bg: #0f1218;
+    --panel: #161b24;
+    --panel-2: #1c2330;
+    --border: #2a3345;
+    --text: #e6edf7;
+    --muted: #8b98b0;
+    --accent: #4f8cff;
+    --ok: #2ecc71;
+    --warn: #f1c40f;
+    --stale: #f39c12;
+    --blocked: #e74c3c;
+    --waiting: #6c7a96;
+    --missing: #434d63;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.5; }
+  button, select, input, textarea { font-family: inherit; font-size: inherit; color: var(--text); }
+  button { cursor: pointer; border: 1px solid var(--border); background: var(--panel-2); border-radius: 6px; padding: 5px 10px; transition: background 0.15s, border-color 0.15s; }
+  button:hover:not(:disabled) { background: #263044; border-color: #3d4b66; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: #3b7bff; }
+  button.danger { background: rgba(231, 76, 60, 0.18); border-color: var(--blocked); color: #ff8a80; }
+  select, input[type="text"], input[type="number"] {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+  }
+  select:focus, input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 20;
+  }
+  .brand { font-weight: 700; font-size: 15px; letter-spacing: 0.3px; display: flex; align-items: center; gap: 8px; }
+  .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .spacer { flex: 1; }
+  .dirty-pill { background: rgba(243, 156, 18, 0.2); color: #ffca63; border: 1px solid rgba(243, 156, 18, 0.5); padding: 2px 8px; border-radius: 99px; font-size: 12px; display: none; }
+  .dirty-pill.show { display: inline-block; }
+  .sha-badge { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  /* Banners */
+  .banner { margin: 10px 16px 0; padding: 10px 14px; border-radius: 8px; display: none; align-items: center; gap: 10px; }
+  .banner.show { display: flex; }
+  .banner.error { background: rgba(231, 76, 60, 0.14); border: 1px solid var(--blocked); color: #ffb3ab; }
+  .banner.info { background: rgba(79, 140, 255, 0.14); border: 1px solid var(--accent); color: #b7d1ff; }
+  .banner.ok { background: rgba(46, 204, 113, 0.14); border: 1px solid var(--ok); color: #9ff3c0; }
+
+  /* Round Matrix */
+  .matrix-bar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .matrix-label { color: var(--muted); font-size: 12px; white-space: nowrap; margin-right: 4px; }
+  .round-pill {
+    display: flex; align-items: center; gap: 6px; padding: 5px 9px;
+    border-radius: 7px; border: 1px solid var(--border); background: var(--panel-2);
+    cursor: pointer; white-space: nowrap; transition: border-color 0.15s, background 0.15s;
+  }
+  .round-pill:hover { border-color: #4b5d80; }
+  .round-pill.active { border-color: var(--accent); background: rgba(79, 140, 255, 0.16); }
+  .round-num { font-weight: 600; font-family: var(--mono); font-size: 12px; }
+  .dots { display: flex; gap: 3px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .st-ok { background: var(--ok); }
+  .st-warn { background: var(--warn); }
+  .st-stale { background: var(--stale); }
+  .st-blocked { background: var(--blocked); }
+  .st-waiting { background: var(--waiting); }
+  .st-missing { background: var(--missing); }
+
+  /* Stage Bar */
+  .stage-section { padding: 12px 16px 0; }
+  .stage-bar { display: grid; grid-template-columns: repeat(8, minmax(110px, 1fr)); gap: 8px; overflow-x: auto; }
+  .stage-chip {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; cursor: pointer; text-align: left; position: relative;
+    transition: border-color 0.15s, transform 0.1s;
+  }
+  .stage-chip:hover { border-color: #4b5d80; }
+  .stage-chip.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .stage-chip-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+  .stage-name { font-weight: 600; font-size: 13px; }
+  .stage-badge {
+    font-size: 11px; padding: 1px 6px; border-radius: 99px; font-weight: 600;
+  }
+  .badge-ok { background: rgba(46, 204, 113, 0.18); color: #67e69b; }
+  .badge-warn { background: rgba(241, 196, 15, 0.18); color: #f8d957; }
+  .badge-stale { background: rgba(243, 156, 18, 0.22); color: #ffb84d; }
+  .badge-blocked { background: rgba(231, 76, 60, 0.22); color: #ff8073; }
+  .badge-waiting { background: rgba(108, 122, 150, 0.22); color: #aeb9ce; }
+  .badge-missing { background: rgba(67, 77, 99, 0.28); color: #8b98b0; }
+  .stage-sum { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Stage Drawer */
+  .stage-drawer {
+    margin-top: 10px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px; display: none;
+  }
+  .stage-drawer.open { display: block; }
+  .drawer-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .drawer-title { font-weight: 700; font-size: 14px; }
+  .issue-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; max-height: 220px; overflow-y: auto; }
+  .issue-row {
+    padding: 6px 10px; border-radius: 6px; background: var(--panel-2);
+    border-left: 3px solid var(--warn); display: flex; align-items: baseline; gap: 8px;
+  }
+  .issue-row.error { border-left-color: var(--blocked); }
+  .issue-row.clickable { cursor: pointer; }
+  .issue-row.clickable:hover { background: #242d3e; }
+  .issue-code { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .issue-key { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: rgba(79, 140, 255, 0.18); color: #9fc0ff; }
+  .issue-sugg { color: #8ad6a9; font-size: 12px; margin-left: 4px; }
+  .job-log-box {
+    background: #0a0d12; border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; font-family: var(--mono); font-size: 11.5px; color: #c7d4ea;
+    max-height: 220px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+  }
+
+  /* Main Layout */
+  .main-grid {
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(360px, 0.9fr);
+    gap: 14px; padding: 14px 16px 28px; align-items: start;
+  }
+  @media (max-width: 1100px) {
+    .main-grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; margin-bottom: 14px;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 14px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.015);
+  }
+  .card-title { font-weight: 600; font-size: 13.5px; }
+  .card-body { padding: 12px 14px; }
+
+  /* Timeline Strip */
+  .tl-meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; margin-bottom: 6px; font-family: var(--mono); }
+  .tl-track {
+    position: relative; height: 48px; background: #0c1017; border: 1px solid var(--border);
+    border-radius: 6px; overflow: hidden;
+  }
+  .tl-seg {
+    position: absolute; top: 4px; height: 14px; background: rgba(79, 140, 255, 0.14);
+    border-left: 1px solid rgba(79, 140, 255, 0.4); border-right: 1px solid rgba(79, 140, 255, 0.4);
+  }
+  .tl-comm {
+    position: absolute; top: 22px; height: 18px; border-radius: 3px;
+    background: rgba(46, 204, 113, 0.65); border: 1px solid rgba(46, 204, 113, 0.95);
+    cursor: pointer; min-width: 4px;
+  }
+  .tl-comm.overflow { background: rgba(231, 76, 60, 0.8); border-color: #ff9c92; }
+  .tl-comm:hover { filter: brightness(1.2); }
+  .tl-moment {
+    position: absolute; top: 0; bottom: 0; width: 3px; background: var(--stale);
+    cursor: pointer; z-index: 2;
+  }
+  .tl-moment::after {
+    content: "▲"; position: absolute; top: -1px; left: -4px; font-size: 9px; color: var(--stale);
+  }
+  .tl-legend { display: flex; gap: 14px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .tl-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  .lg-live::before { background: rgba(46, 204, 113, 0.75); }
+  .lg-over::before { background: rgba(231, 76, 60, 0.85); }
+  .lg-mom::before { background: var(--stale); }
+
+  /* Tabs & Filter */
+  .tabs { display: flex; gap: 6px; }
+  .tab-btn { background: transparent; border: 1px solid transparent; padding: 4px 10px; color: var(--muted); }
+  .tab-btn.active { background: var(--panel-2); border-color: var(--border); color: var(--text); font-weight: 600; }
+  .filter-bar { display: flex; gap: 6px; align-items: center; }
+  .filter-pill { font-size: 12px; padding: 3px 8px; border-radius: 99px; }
+  .filter-pill.active { background: rgba(79, 140, 255, 0.22); border-color: var(--accent); color: #b7d1ff; }
+
+  /* Line Table */
+  .lines-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .line-card {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 11px; transition: border-color 0.15s;
+  }
+  .line-card.has-error { border-color: rgba(231, 76, 60, 0.75); }
+  .line-card.has-warn { border-color: rgba(241, 196, 15, 0.55); }
+  .line-card.highlight { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .line-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 6px; }
+  .key-tag { font-family: var(--mono); font-weight: 700; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: #0f141e; border: 1px solid var(--border); }
+  .kind-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(79, 140, 255, 0.14); color: #9fc0ff; }
+  .stale-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(243, 156, 18, 0.22); color: #ffca63; }
+  .start-input { width: 78px; font-family: var(--mono); font-size: 12px; padding: 2px 6px; }
+  .time-lbl { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .char-count { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .char-count.over { color: #ff8073; font-weight: 700; }
+  .audio-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .line-text {
+    width: 100%; min-height: 44px; resize: vertical;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 8px; line-height: 1.45;
+  }
+  .line-issues { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .mini-issue {
+    font-size: 12px; padding: 4px 8px; border-radius: 5px;
+    background: rgba(241, 196, 15, 0.12); color: #f8df79;
+  }
+  .mini-issue.error { background: rgba(231, 76, 60, 0.15); color: #ff9c92; }
+
+  /* Raw JSON */
+  .raw-json-area {
+    width: 100%; min-height: 540px; font-family: var(--mono); font-size: 12px;
+    background: #0a0d12; border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px; color: #cfe0ff; resize: vertical;
+  }
+
+  /* Video Panel */
+  .video-box { background: #000; border-radius: 6px; overflow: hidden; margin-bottom: 8px; }
+  video { width: 100%; max-height: 360px; display: block; background: #000; }
+  .video-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .seg-btn-group { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg-btn-group button { border: none; border-radius: 0; padding: 4px 10px; }
+  .seg-btn-group button.active { background: var(--accent); color: #fff; font-weight: 600; }
+
+  /* Gallery */
+  .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .thumb {
+    border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+    background: #0a0d12; cursor: pointer;
+  }
+  .thumb img { width: 100%; height: 74px; object-fit: cover; display: block; }
+  .thumb-cap { font-size: 10.5px; font-family: var(--mono); color: var(--muted); padding: 3px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Review Form */
+  .review-form { display: flex; flex-direction: column; gap: 8px; }
+  .review-check { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .review-existing { font-size: 12px; color: var(--muted); background: var(--panel-2); padding: 8px 10px; border-radius: 6px; }
+
+  /* Modal */
+  .modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 50;
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal.open { display: flex; }
+  .modal-inner { max-width: 94vw; max-height: 92vh; text-align: center; }
+  .modal-inner img { max-width: 100%; max-height: 82vh; border-radius: 6px; border: 1px solid var(--border); }
+  .modal-cap { color: var(--text); margin-top: 8px; font-family: var(--mono); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><span class="brand-dot"></span>Boxing Studio</div>
+  <select id="fightSelect" title="选择比赛"></select>
+  <select id="layoutSelect" title="选择画幅">
+    <option value="landscape">横屏 16:9</option>
+    <option value="vertical">竖屏 9:16</option>
+  </select>
+  <button id="refreshBtn" title="重新加载当前回合">刷新</button>
+  <span class="spacer"></span>
+  <span id="shaBadge" class="sha-badge"></span>
+  <span id="dirtyPill" class="dirty-pill">有未保存修改</span>
+  <button id="saveBtn" class="primary" disabled>保存脚本</button>
+</header>
+
+<div id="banner" class="banner"></div>
+
+<div class="matrix-bar">
+  <span class="matrix-label">回合矩阵</span>
+  <div id="roundMatrix" style="display:flex;gap:7px;"></div>
+</div>
+
+<section class="stage-section">
+  <div id="stageBar" class="stage-bar"></div>
+  <div id="stageDrawer" class="stage-drawer"></div>
+</section>
+
+<main class="main-grid">
+  <div class="left-col">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">回合时间轴</span>
+        <span id="tlInfo" class="time-lbl"></span>
+      </div>
+      <div class="card-body">
+        <div id="tlMeta" class="tl-meta"></div>
+        <div id="tlTrack" class="tl-track"></div>
+        <div class="tl-legend">
+          <span class="lg-live">伴随解说</span>
+          <span class="lg-over">溢出超窗</span>
+          <span class="lg-mom">精讲触发点</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="lines">句子表</button>
+          <button class="tab-btn" data-tab="json">原始 JSON</button>
+        </div>
+        <div id="lineFilters" class="filter-bar">
+          <button class="filter-pill active" data-filter="all">全部</button>
+          <button class="filter-pill" data-filter="issues">有问题</button>
+          <button class="filter-pill" data-filter="live">伴随</button>
+          <button class="filter-pill" data-filter="moment">精讲</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="linesPanel" class="lines-wrap"></div>
+        <div id="jsonPanel" style="display:none;">
+          <div style="display:flex;gap:8px;margin-bottom:8px;">
+            <button id="formatJsonBtn">格式化</button>
+            <button id="previewJsonBtn">实时预检</button>
+            <button id="applyJsonBtn" class="primary">应用并保存</button>
+            <span id="jsonErr" style="color:#ff8073;font-size:12px;align-self:center;"></span>
+          </div>
+          <textarea id="rawJsonArea" class="raw-json-area" spellcheck="false"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="right-col">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">视频预览</span>
+        <div class="seg-btn-group">
+          <button id="modeSourceBtn" class="active">原片</button>
+          <button id="modeOutputBtn">成片</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="video-box">
+          <video id="videoPlayer" controls preload="metadata"></video>
+        </div>
+        <div class="video-bar">
+          <span id="videoStatus">未加载视频</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">人工审核登记</span>
+      </div>
+      <div class="card-body">
+        <div id="reviewExisting" class="review-existing" style="margin-bottom:10px;">暂无审核记录</div>
+        <div class="review-form">
+          <input id="reviewerInput" type="text" placeholder="审核者姓名（例如 murphy）" value="murphy">
+          <label class="review-check"><input id="chkAudio" type="checkbox"> 已实听全部精讲、片尾及代表性伴随音频</label>
+          <label class="review-check"><input id="chkVisual" type="checkbox"> 已目检所有节拍画面、步法构图与字幕对齐</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="submitReviewBtn" class="primary">登记人工审核</button>
+            <span id="reviewMsg" style="font-size:12px;color:var(--muted);"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">审计帧与音画对照图</span>
+        <span id="galleryCount" class="time-lbl"></span>
+      </div>
+      <div class="card-body">
+        <div id="galleryGrid" class="gallery-grid"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<audio id="audioPlayer" preload="none"></audio>
+
+<div id="imgModal" class="modal">
+  <div class="modal-inner">
+    <img id="modalImg" src="" alt="">
+    <div id="modalCap" class="modal-cap"></div>
+  </div>
+</div>
+
+<script>
+const STAGE_LABELS = {
+  script: "脚本", facts: "事实", lint: "Lint", tts: "配音",
+  plan: "排轴", render: "渲染", audit: "审计", review: "审核",
+};
+const STATUS_LABELS = {
+  ok: "通过", warn: "告警", stale: "过期", blocked: "阻断", waiting: "等待", missing: "缺失",
+};
+const KIND_LABELS = {
+  live: "伴随", beat: "节拍", moment: "精讲", intro: "开场", outro: "片尾",
+};
+
+const state = {
+  fights: [],
+  slug: null,
+  round: null,
+  layout: "landscape",
+  detail: null,
+  draftAnalysis: null,
+  loadedSha: null,
+  dirty: false,
+  selectedStage: null,
+  activeTab: "lines",
+  lineFilter: "all",
+  videoMode: "source",
+  playingKey: null,
+  activeJob: null,
+  jobOffset: 0,
+  jobLogText: "",
+  jobPollTimer: null,
+  previewTimer: null,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function fmtSec(sec) {
+  if (sec == null || Number.isNaN(sec)) return "--:--";
+  const m = Math.floor(sec / 60);
+  const s = (sec - m * 60).toFixed(1).padStart(4, "0");
+  return `${String(m).padStart(2, "0")}:${s}`;
+}
+
+function showBanner(type, html) {
+  const el = $("banner");
+  el.className = `banner show ${type}`;
+  el.innerHTML = html;
+}
+
+function clearBanner() {
+  const el = $("banner");
+  el.className = "banner";
+  el.innerHTML = "";
+}
+
+function setDirty(flag) {
+  state.dirty = flag;
+  $("dirtyPill").classList.toggle("show", flag);
+  $("saveBtn").disabled = !flag || !state.draftAnalysis;
+}
+
+async function apiJson(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+    ...opts,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+}
+
+async function loadFights(preserveSelection = true) {
+  const { ok, data } = await apiJson(`/api/fights?layout=${encodeURIComponent(state.layout)}`);
+  if (!ok) {
+    showBanner("error", `加载比赛列表失败：${esc(data.message || data.error)}`);
+    return;
+  }
+  state.fights = data.fights || [];
+  renderFightPicker();
+  if (!state.fights.length) {
+    showBanner("info", "当前根目录下未找到任何比赛（fights/<slug>）。");
+    return;
+  }
+  if (!preserveSelection || !state.slug || !state.fights.some((f) => f.slug === state.slug)) {
+    state.slug = state.fights[0].slug;
+  }
+  $("fightSelect").value = state.slug;
+  const fight = state.fights.find((f) => f.slug === state.slug);
+  const rounds = (fight && fight.rounds) || [];
+  if (!preserveSelection || !state.round || !rounds.some((r) => r.round === state.round)) {
+    state.round = rounds.length ? rounds[rounds.length - 1].round : null;
+  }
+  renderRoundMatrix();
+  if (state.round != null) {
+    await loadRound(state.slug, state.round);
+  }
+}
+
+function renderFightPicker() {
+  const sel = $("fightSelect");
+  sel.innerHTML = state.fights.map((f) =>
+    `<option value="${esc(f.slug)}">${esc(f.title)} (${esc(f.slug)})</option>`
+  ).join("");
+  if (state.slug) sel.value = state.slug;
+}
+
+function renderRoundMatrix() {
+  const box = $("roundMatrix");
+  const fight = state.fights.find((f) => f.slug === state.slug);
+  if (!fight) { box.innerHTML = ""; return; }
+  box.innerHTML = fight.rounds.map((r) => {
+    const active = r.round === state.round ? "active" : "";
+    const dots = r.stages.map((s) =>
+      `<span class="dot st-${esc(s.status)}" title="${esc(STAGE_LABELS[s.stage] || s.stage)}: ${esc(s.summary)}"></span>`
+    ).join("");
+    return `<div class="round-pill ${active}" data-round="${r.round}">
+      <span class="round-num">R${String(r.round).padStart(2, "0")}</span>
+      <span class="dots">${dots}</span>
+    </div>`;
+  }).join("");
+  box.querySelectorAll(".round-pill").forEach((el) => {
+    el.addEventListener("click", () => {
+      const r = Number(el.dataset.round);
+      if (state.dirty && !confirm("当前有未保存修改，切换回合将丢弃修改，确定继续？")) return;
+      state.round = r;
+      state.selectedStage = null;
+      renderRoundMatrix();
+      loadRound(state.slug, state.round);
+    });
+  });
+}
+
+async function loadRound(slug, roundNum) {
+  clearBanner();
+  stopJobPolling();
+  const { ok, data } = await apiJson(`/api/fights/${encodeURIComponent(slug)}/rounds/${roundNum}?layout=${encodeURIComponent(state.layout)}`);
+  if (!ok) {
+    showBanner("error", `加载第 ${roundNum} 回合失败：${esc(data.message || data.error)}`);
+    return;
+  }
+  applyDetail(data, true);
+  if (data.active_job) {
+    state.activeJob = data.active_job;
+    state.jobOffset = 0;
+    state.jobLogText = "";
+    if (data.active_job.status === "running") {
+      state.selectedStage = data.active_job.stage;
+      startJobPolling(data.active_job.id);
+    } else {
+      await pollJobOnce(data.active_job.id);
+    }
+    renderStageDrawer();
+  }
+}
+
+function applyDetail(detail, resetDraft) {
+  state.detail = detail;
+  if (resetDraft) {
+    state.draftAnalysis = detail.analysis ? structuredClone(detail.analysis) : null;
+    state.loadedSha = detail.analysis_sha256 || null;
+    setDirty(false);
+    $("rawJsonArea").value = state.draftAnalysis ? JSON.stringify(state.draftAnalysis, null, 2) : "";
+    $("jsonErr").textContent = "";
+  }
+  $("shaBadge").textContent = state.loadedSha ? `sha256: ${state.loadedSha.slice(0, 10)}` : "";
+  renderStageBar();
+  renderStageDrawer();
+  renderTimeline();
+  renderLines();
+  renderVideo(false);
+  renderGallery();
+  renderReview();
+}
+
+function renderStageBar() {
+  const bar = $("stageBar");
+  if (!state.detail) { bar.innerHTML = ""; return; }
+  bar.innerHTML = state.detail.stages.map((s) => {
+    const sel = state.selectedStage === s.stage ? "selected" : "";
+    return `<button class="stage-chip ${sel}" data-stage="${esc(s.stage)}">
+      <div class="stage-chip-top">
+        <span class="stage-name">${esc(STAGE_LABELS[s.stage] || s.stage)}</span>
+        <span class="stage-badge badge-${esc(s.status)}">${esc(STATUS_LABELS[s.status] || s.status)}</span>
+      </div>
+      <div class="stage-sum" title="${esc(s.summary)}">${esc(s.summary)}</div>
+    </button>`;
+  }).join("");
+  bar.querySelectorAll(".stage-chip").forEach((el) => {
+    el.addEventListener("click", () => {
+      const st = el.dataset.stage;
+      state.selectedStage = state.selectedStage === st ? null : st;
+      renderStageBar();
+      renderStageDrawer();
+    });
+  });
+}
+
+function renderStageDrawer() {
+  const box = $("stageDrawer");
+  if (!state.detail || !state.selectedStage) {
+    box.className = "stage-drawer";
+    box.innerHTML = "";
+    return;
+  }
+  const st = state.detail.stages.find((x) => x.stage === state.selectedStage);
+  if (!st) return;
+  box.className = "stage-drawer open";
+
+  const running = state.activeJob && state.activeJob.status === "running";
+  const canRun = Array.isArray(st.command) && st.command.length > 0;
+  const runBtnHtml = canRun
+    ? `<button id="rerunStageBtn" class="primary" ${running ? "disabled" : ""}>${running ? "作业运行中..." : `重跑 ${esc(STAGE_LABELS[st.stage])}`}</button>`
+    : `<span style="color:var(--muted);font-size:12px;">该阶段不支持从 UI 直接启动</span>`;
+  const ttsOptsHtml = st.stage === "tts"
+    ? `<label style="font-size:12px;display:flex;align-items:center;gap:4px;"><input id="ttsForceChk" type="checkbox">强制重合成</label>
+       <label style="font-size:12px;display:flex;align-items:center;gap:4px;"><input id="ttsAsrChk" type="checkbox">ASR 回译校验</label>`
+    : "";
+
+  const issuesHtml = st.issues && st.issues.length
+    ? `<div class="issue-list">${st.issues.map((i) => `
+        <div class="issue-row ${esc(i.severity)} ${i.key ? "clickable" : ""}" data-key="${esc(i.key || "")}">
+          ${i.key ? `<span class="issue-key">${esc(i.key)}</span>` : ""}
+          <span class="issue-code">${esc(i.code)}</span>
+          <span>${esc(i.message)}${i.suggestion ? `<span class="issue-sugg">→ ${esc(i.suggestion)}</span>` : ""}</span>
+        </div>`).join("")}</div>`
+    : `<div style="color:var(--muted);font-size:12px;margin-bottom:8px;">当前无问题项。</div>`;
+
+  const showLog = state.activeJob && state.activeJob.stage === st.stage;
+  const logHtml = showLog
+    ? `<div style="font-size:12px;color:var(--muted);margin-bottom:4px;">作业 ${esc(state.activeJob.id)} — 状态：<b>${esc(state.activeJob.status)}</b>${state.activeJob.exit_code != null ? ` (exit=${state.activeJob.exit_code})` : ""}</div>
+       <div id="jobLogBox" class="job-log-box">${esc(state.jobLogText || "等待日志输出...")}</div>`
+    : "";
+
+  box.innerHTML = `
+    <div class="drawer-head">
+      <span class="drawer-title">${esc(STAGE_LABELS[st.stage])}</span>
+      <span class="stage-badge badge-${esc(st.status)}">${esc(STATUS_LABELS[st.status])}</span>
+      <span style="color:var(--muted);">${esc(st.summary)}</span>
+      <span class="spacer"></span>
+      ${ttsOptsHtml}
+      ${runBtnHtml}
+    </div>
+    ${issuesHtml}
+    ${logHtml}
+  `;
+
+  const btn = $("rerunStageBtn");
+  if (btn) {
+    btn.addEventListener("click", () => startStageJob(st.stage));
+  }
+  box.querySelectorAll(".issue-row.clickable").forEach((el) => {
+    el.addEventListener("click", () => focusLine(el.dataset.key));
+  });
+  const logBox = $("jobLogBox");
+  if (logBox) logBox.scrollTop = logBox.scrollHeight;
+}
+
+async function startStageJob(stage) {
+  if (state.dirty) {
+    showBanner("error", "请先保存当前脚本修改，再重跑下游阶段。");
+    return;
+  }
+  const force = stage === "tts" ? Boolean($("ttsForceChk")?.checked) : stage === "facts";
+  const asr_check = stage === "tts" ? Boolean($("ttsAsrChk")?.checked) : false;
+  const { ok, status, data } = await apiJson("/api/jobs", {
+    method: "POST",
+    body: JSON.stringify({
+      slug: state.slug,
+      round: state.round,
+      stage,
+      layout: state.layout,
+      force,
+      asr_check,
+    }),
+  });
+  if (!ok) {
+    showBanner("error", `启动作业失败 (${status})：${esc(data.message || data.error)}`);
+    return;
+  }
+  clearBanner();
+  state.activeJob = data;
+  state.jobOffset = 0;
+  state.jobLogText = "";
+  state.selectedStage = stage;
+  renderStageDrawer();
+  startJobPolling(data.id);
+}
+
+function stopJobPolling() {
+  if (state.jobPollTimer) {
+    clearInterval(state.jobPollTimer);
+    state.jobPollTimer = null;
+  }
+}
+
+async function pollJobOnce(jobId) {
+  const { ok, data } = await apiJson(`/api/jobs/${encodeURIComponent(jobId)}?offset=${state.jobOffset}`);
+  if (!ok) return;
+  state.activeJob = data;
+  if (data.log_chunk) {
+    state.jobLogText += data.log_chunk;
+    state.jobOffset = data.next_offset;
+  }
+  renderStageDrawer();
+  if (data.status !== "running") {
+    stopJobPolling();
+    // 作业完成后刷新回合详情与矩阵
+    const keepJob = state.activeJob;
+    const keepLog = state.jobLogText;
+    const keepStage = state.selectedStage;
+    await loadFights(true);
+    state.activeJob = keepJob;
+    state.jobLogText = keepLog;
+    state.selectedStage = keepStage;
+    renderStageBar();
+    renderStageDrawer();
+  }
+}
+
+function startJobPolling(jobId) {
+  stopJobPolling();
+  pollJobOnce(jobId);
+  state.jobPollTimer = setInterval(() => pollJobOnce(jobId), 700);
+}
+
+function renderTimeline() {
+  const tl = state.detail && state.detail.timeline;
+  const track = $("tlTrack");
+  const meta = $("tlMeta");
+  const info = $("tlInfo");
+  if (!tl) {
+    track.innerHTML = "";
+    meta.innerHTML = "";
+    info.textContent = "";
+    return;
+  }
+  const dur = Math.max(0.1, tl.duration);
+  const pct = (t) => Math.max(0, Math.min(100, ((t - tl.start) / dur) * 100));
+  info.textContent = `${fmtSec(tl.start)} – ${fmtSec(tl.end)} (${dur.toFixed(1)}s)`;
+  meta.innerHTML = `<span>${fmtSec(tl.start)}</span><span>${fmtSec(tl.start + dur / 2)}</span><span>${fmtSec(tl.end)}</span>`;
+
+  let html = "";
+  for (const seg of tl.live_segments || []) {
+    const left = pct(seg.start);
+    const width = Math.max(0.5, pct(seg.end) - left);
+    html += `<div class="tl-seg" style="left:${left}%;width:${width}%;" title="原速段 ${seg.seg_index}: ${seg.start.toFixed(1)}s–${seg.end.toFixed(1)}s"></div>`;
+  }
+  for (const c of tl.commentary || []) {
+    const left = pct(c.start);
+    const width = Math.max(0.8, (c.duration / dur) * 100);
+    html += `<div class="tl-comm ${c.overflow ? "overflow" : ""}" data-key="${esc(c.key)}" style="left:${left}%;width:${width}%;" title="${esc(c.key)} @ ${c.start.toFixed(1)}s (${c.duration}s)${c.overflow ? " [溢出]" : ""}"></div>`;
+  }
+  for (const m of tl.moments || []) {
+    const left = pct(m.trigger_t);
+    html += `<div class="tl-moment" data-moment="${m.index}" style="left:${left}%;" title="精讲 ${m.index}: ${esc(m.title)} (${m.start.toFixed(1)}s–${m.end.toFixed(1)}s)"></div>`;
+  }
+  track.innerHTML = html;
+
+  track.querySelectorAll(".tl-comm").forEach((el) => {
+    el.addEventListener("click", () => focusLine(el.dataset.key, true));
+  });
+  track.querySelectorAll(".tl-moment").forEach((el) => {
+    el.addEventListener("click", () => {
+      const idx = String(el.dataset.moment).padStart(2, "0");
+      focusLine(`moment_${idx}_b01`, true) || focusLine(`moment_${idx}`, true);
+    });
+  });
+}
+
+function getByPath(obj, path) {
+  let cur = obj;
+  for (const k of path) {
+    if (cur == null) return undefined;
+    cur = cur[k];
+  }
+  return cur;
+}
+
+function setLineFieldInDraft(path, field, value) {
+  if (!state.draftAnalysis) return;
+  if (path.length === 1) {
+    // intro_narration / outro_narration
+    state.draftAnalysis[path[0]] = value;
+  } else if (path[path.length - 1] === "narration") {
+    const parent = getByPath(state.draftAnalysis, path.slice(0, -1));
+    if (parent) parent.narration = value;
+  } else {
+    const target = getByPath(state.draftAnalysis, path);
+    if (target) target[field] = value;
+  }
+  $("rawJsonArea").value = JSON.stringify(state.draftAnalysis, null, 2);
+  setDirty(true);
+  schedulePreview();
+}
+
+function schedulePreview() {
+  if (state.previewTimer) clearTimeout(state.previewTimer);
+  state.previewTimer = setTimeout(runPreview, 350);
+}
+
+async function runPreview() {
+  if (!state.draftAnalysis) return;
+  const { ok, data } = await apiJson(
+    `/api/fights/${encodeURIComponent(state.slug)}/rounds/${state.round}/preview?layout=${encodeURIComponent(state.layout)}`,
+    { method: "POST", body: JSON.stringify({ analysis: state.draftAnalysis }) }
+  );
+  if (!ok) {
+    showBanner("error", `草稿预检失败：${esc(data.message || data.error)}`);
+    return;
+  }
+  // 更新阶段、句子问题/字数/过期标记和时间轴，但不打断正在输入的 textarea 焦点
+  state.detail.stages = data.stages;
+  state.detail.timeline = data.timeline;
+  const focusedKey = document.activeElement?.dataset?.key;
+  const focusedField = document.activeElement?.dataset?.field;
+  const selStart = document.activeElement?.selectionStart;
+  const selEnd = document.activeElement?.selectionEnd;
+
+  state.detail.lines = data.lines;
+  renderStageBar();
+  renderStageDrawer();
+  renderTimeline();
+  renderLines();
+
+  if (focusedKey && focusedField) {
+    const el = document.querySelector(`[data-key="${CSS.escape(focusedKey)}"][data-field="${CSS.escape(focusedField)}"]`);
+    if (el) {
+      el.focus();
+      if (typeof selStart === "number" && el.setSelectionRange) {
+        try { el.setSelectionRange(selStart, selEnd); } catch (_) {}
+      }
+    }
+  }
+}
+
+function renderLines() {
+  const wrap = $("linesPanel");
+  const lines = (state.detail && state.detail.lines) || [];
+  if (!lines.length) {
+    wrap.innerHTML = `<div style="color:var(--muted);">当前回合暂无脚本句子。</div>`;
+    return;
+  }
+  const filtered = lines.filter((lv) => {
+    if (state.lineFilter === "issues") return (lv.issues && lv.issues.length > 0) || !lv.tts_fresh;
+    if (state.lineFilter === "live") return lv.kind === "live" || lv.kind === "intro" || lv.kind === "outro";
+    if (state.lineFilter === "moment") return lv.kind === "beat" || lv.kind === "moment";
+    return true;
+  });
+
+  wrap.innerHTML = filtered.map((lv) => {
+    const hasErr = lv.issues.some((i) => i.severity === "error");
+    const hasWarn = !hasErr && lv.issues.length > 0;
+    const cls = hasErr ? "has-error" : hasWarn ? "has-warn" : "";
+    const modeLabel = lv.beat_mode ? `${KIND_LABELS[lv.kind]}·${lv.beat_mode}` : (KIND_LABELS[lv.kind] || lv.kind);
+    const overChars = lv.max_chars != null && lv.chars > lv.max_chars;
+    const charTxt = lv.max_chars != null ? `${lv.chars} / ≤${lv.max_chars} 字` : `${lv.chars} 字`;
+    const isPlaying = state.playingKey === lv.key;
+
+    const startControl = lv.kind === "live"
+      ? `<input class="start-input" type="number" step="0.1" value="${lv.source_start ?? 0}" data-key="${esc(lv.key)}" data-field="start" title="原视频起播秒数">`
+      : `<span class="time-lbl">${lv.source_start != null ? fmtSec(lv.source_start) : ""}</span>`;
+
+    const audioHtml = lv.audio
+      ? `<button class="play-audio-btn" data-key="${esc(lv.key)}" data-url="${esc(lv.audio.url)}">${isPlaying ? "⏹ 停止" : "▶ 试听"}</button>
+         <span class="audio-meta">${lv.audio.duration.toFixed(2)}s · ${lv.audio.cps.toFixed(1)}字/s${lv.audio.tail_db != null ? ` · 尾${lv.audio.tail_db.toFixed(0)}dB` : ""}</span>`
+      : `<span class="audio-meta">无音频</span>`;
+
+    const seekBtns = `
+      ${lv.source_start != null ? `<button class="seek-src-btn" data-sec="${lv.source_start}" title="跳到原片对应时刻">原片</button>` : ""}
+      ${lv.output_ms != null ? `<button class="seek-out-btn" data-ms="${lv.output_ms}" title="跳到成片对应时刻">成片</button>` : ""}
+    `;
+
+    const issuesHtml = lv.issues.length
+      ? `<div class="line-issues">${lv.issues.map((i) =>
+          `<div class="mini-issue ${esc(i.severity)}"><b>${esc(i.code)}</b> ${esc(i.message)}${i.suggestion ? ` → ${esc(i.suggestion)}` : ""}</div>`
+        ).join("")}</div>`
+      : "";
+
+    return `<div class="line-card ${cls}" id="line-${esc(lv.key)}">
+      <div class="line-top">
+        <span class="key-tag">${esc(lv.key)}</span>
+        <span class="kind-tag">${esc(modeLabel)}</span>
+        ${lv.moment_title ? `<span style="font-size:12px;color:#d0dcf0;">${esc(lv.moment_title)}</span>` : ""}
+        ${!lv.tts_fresh ? `<span class="stale-tag">配音过期</span>` : ""}
+        ${startControl}
+        <span class="char-count ${overChars ? "over" : ""}">${charTxt}</span>
+        <span class="spacer"></span>
+        ${audioHtml}
+        ${seekBtns}
+      </div>
+      <textarea class="line-text" data-key="${esc(lv.key)}" data-field="text" rows="2">${esc(lv.text)}</textarea>
+      ${issuesHtml}
+    </div>`;
+  }).join("");
+
+  wrap.querySelectorAll(".line-text").forEach((ta) => {
+    ta.addEventListener("input", () => {
+      const lv = lines.find((x) => x.key === ta.dataset.key);
+      if (lv) setLineFieldInDraft(lv.path, "text", ta.value);
+    });
+  });
+  wrap.querySelectorAll(".start-input").forEach((inp) => {
+    inp.addEventListener("change", () => {
+      const val = parseFloat(inp.value);
+      const lv = lines.find((x) => x.key === inp.dataset.key);
+      if (lv && !Number.isNaN(val)) setLineFieldInDraft(lv.path, "start", val);
+    });
+  });
+  wrap.querySelectorAll(".play-audio-btn").forEach((btn) => {
+    btn.addEventListener("click", () => toggleAudio(btn.dataset.key, btn.dataset.url));
+  });
+  wrap.querySelectorAll(".seek-src-btn").forEach((btn) => {
+    btn.addEventListener("click", () => seekVideo("source", parseFloat(btn.dataset.sec)));
+  });
+  wrap.querySelectorAll(".seek-out-btn").forEach((btn) => {
+    btn.addEventListener("click", () => seekVideo("output", parseInt(btn.dataset.ms, 10) / 1000));
+  });
+}
+
+function focusLine(key, alsoSeek = false) {
+  if (!key) return false;
+  const el = $(`line-${key}`);
+  if (!el) return false;
+  if (state.activeTab !== "lines") switchTab("lines");
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add("highlight");
+  setTimeout(() => el.classList.remove("highlight"), 1400);
+  if (alsoSeek && state.detail) {
+    const lv = state.detail.lines.find((x) => x.key === key);
+    if (lv) {
+      if (state.videoMode === "output" && lv.output_ms != null) {
+        seekVideo("output", lv.output_ms / 1000);
+      } else if (lv.source_start != null) {
+        seekVideo("source", lv.source_start);
+      }
+    }
+  }
+  return true;
+}
+
+function toggleAudio(key, url) {
+  const player = $("audioPlayer");
+  if (state.playingKey === key && !player.paused) {
+    player.pause();
+    state.playingKey = null;
+    renderLines();
+    return;
+  }
+  state.playingKey = key;
+  player.src = url;
+  player.play().catch(() => {});
+  renderLines();
+}
+
+$("audioPlayer").addEventListener("ended", () => {
+  state.playingKey = null;
+  renderLines();
+});
+
+function renderVideo(forceReload = false) {
+  const media = state.detail && state.detail.media;
+  const player = $("videoPlayer");
+  const status = $("videoStatus");
+  $("modeSourceBtn").classList.toggle("active", state.videoMode === "source");
+  $("modeOutputBtn").classList.toggle("active", state.videoMode === "output");
+
+  if (!media) {
+    status.textContent = "无媒体信息";
+    return;
+  }
+  const url = state.videoMode === "output" ? media.output_video_url : media.source_video_url;
+  if (!url) {
+    player.removeAttribute("src");
+    player.load();
+    status.textContent = state.videoMode === "output" ? "尚未渲染成片" : "未找到回合原片";
+    return;
+  }
+  const fullUrl = new URL(url, window.location.origin).href;
+  if (forceReload || player.src !== fullUrl) {
+    player.src = url;
+  }
+  if (state.videoMode === "output") {
+    status.textContent = media.render_fresh ? "成片（与当前脚本一致）" : "成片（已过期，重新渲染后可精确跳转）";
+  } else {
+    status.textContent = `原片（time_offset = ${media.source_time_offset}s）`;
+  }
+}
+
+function seekVideo(mode, sec) {
+  const media = state.detail && state.detail.media;
+  if (!media) return;
+  let targetSec = sec;
+  if (mode === "source") {
+    targetSec = Math.max(0, sec - (media.source_time_offset || 0));
+  }
+  const needSwitch = state.videoMode !== mode;
+  state.videoMode = mode;
+  renderVideo(false);
+  const player = $("videoPlayer");
+  const applySeek = () => {
+    player.currentTime = targetSec;
+    $("videoStatus").textContent = `${mode === "output" ? "成片" : "原片"}已跳转至 ${fmtSec(targetSec)} (${targetSec.toFixed(2)}s)`;
+  };
+  if (needSwitch || player.readyState < 1) {
+    player.addEventListener("loadedmetadata", applySeek, { once: true });
+  } else {
+    applySeek();
+  }
+}
+
+function renderGallery() {
+  const grid = $("galleryGrid");
+  const g = state.detail && state.detail.gallery;
+  const items = g ? [...(g.sync_sheets || []), ...(g.audit_frames || [])] : [];
+  $("galleryCount").textContent = `${items.length} 张`;
+  if (!items.length) {
+    grid.innerHTML = `<div style="color:var(--muted);grid-column:1/-1;">暂无审计帧，执行 audit 后生成。</div>`;
+    return;
+  }
+  grid.innerHTML = items.map((it) => `
+    <div class="thumb" data-url="${esc(it.url)}" data-name="${esc(it.name)}">
+      <img src="${esc(it.url)}" alt="${esc(it.name)}" loading="lazy">
+      <div class="thumb-cap" title="${esc(it.name)}">${esc(it.name)}</div>
+    </div>
+  `).join("");
+  grid.querySelectorAll(".thumb").forEach((el) => {
+    el.addEventListener("click", () => {
+      $("modalImg").src = el.dataset.url;
+      $("modalCap").textContent = el.dataset.name;
+      $("imgModal").classList.add("open");
+    });
+  });
+}
+
+function renderReview() {
+  const box = $("reviewExisting");
+  const rev = state.detail && state.detail.review;
+  const st = state.detail && state.detail.stages.find((s) => s.stage === "review");
+  if (!rev) {
+    box.textContent = st ? st.summary : "暂无审核记录";
+    return;
+  }
+  box.innerHTML = `审核者：<b>${esc(rev.reviewer || "-")}</b> · 实听：${rev.audio_listened ? "✓" : "✗"} · 目检：${rev.visual_reviewed ? "✓" : "✗"}<br>
+    时间：${esc(rev.reviewed_at || "-")}${st && st.status === "stale" ? `<br><span style="color:#ffb84d;">⚠ ${esc(st.summary)}</span>` : ""}`;
+}
+
+async function saveAnalysis() {
+  if (!state.draftAnalysis) return;
+  clearBanner();
+  const { ok, status, data } = await apiJson(
+    `/api/fights/${encodeURIComponent(state.slug)}/rounds/${state.round}/analysis?layout=${encodeURIComponent(state.layout)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        analysis: state.draftAnalysis,
+        expected_sha256: state.loadedSha,
+      }),
+    }
+  );
+  if (status === 409) {
+    showBanner(
+      "error",
+      `<span><b>保存冲突 (409)：</b>${esc(data.message || "磁盘上的 analysis.json 已被外部修改")}</span>
+       <span class="spacer"></span>
+       <button id="reloadAfterConflictBtn" class="danger">重新加载磁盘版本</button>`
+    );
+    $("reloadAfterConflictBtn").addEventListener("click", () => loadRound(state.slug, state.round));
+    return;
+  }
+  if (!ok) {
+    showBanner("error", `保存失败 (${status})：${esc(data.message || JSON.stringify(data.details || data))}`);
+    return;
+  }
+  applyDetail(data, true);
+  showBanner("ok", "脚本已保存，各阶段状态已基于最新内容指纹重算。");
+  // 顺便刷新回合矩阵小圆点
+  const { ok: listOk, data: listData } = await apiJson(`/api/fights?layout=${encodeURIComponent(state.layout)}`);
+  if (listOk) {
+    state.fights = listData.fights || [];
+    renderRoundMatrix();
+  }
+}
+
+function switchTab(tab) {
+  state.activeTab = tab;
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  $("linesPanel").style.display = tab === "lines" ? "flex" : "none";
+  $("jsonPanel").style.display = tab === "json" ? "block" : "none";
+  $("lineFilters").style.display = tab === "lines" ? "flex" : "none";
+  if (tab === "json" && state.draftAnalysis) {
+    $("rawJsonArea").value = JSON.stringify(state.draftAnalysis, null, 2);
+  }
+}
+
+// Event bindings
+$("fightSelect").addEventListener("change", () => {
+  if (state.dirty && !confirm("当前有未保存修改，切换比赛将丢弃修改，确定继续？")) {
+    $("fightSelect").value = state.slug;
+    return;
+  }
+  state.slug = $("fightSelect").value;
+  state.round = null;
+  state.selectedStage = null;
+  loadFights(true);
+});
+
+$("layoutSelect").addEventListener("change", () => {
+  state.layout = $("layoutSelect").value;
+  loadFights(true);
+});
+
+$("refreshBtn").addEventListener("click", () => loadFights(true));
+$("saveBtn").addEventListener("click", saveAnalysis);
+
+document.querySelectorAll(".tab-btn").forEach((b) => {
+  b.addEventListener("click", () => switchTab(b.dataset.tab));
+});
+document.querySelectorAll(".filter-pill").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.lineFilter = b.dataset.filter;
+    document.querySelectorAll(".filter-pill").forEach((x) => x.classList.toggle("active", x === b));
+    renderLines();
+  });
+});
+
+$("formatJsonBtn").addEventListener("click", () => {
+  try {
+    const parsed = JSON.parse($("rawJsonArea").value);
+    $("rawJsonArea").value = JSON.stringify(parsed, null, 2);
+    $("jsonErr").textContent = "";
+  } catch (e) {
+    $("jsonErr").textContent = `JSON 语法错误: ${e.message}`;
+  }
+});
+
+$("previewJsonBtn").addEventListener("click", () => {
+  try {
+    state.draftAnalysis = JSON.parse($("rawJsonArea").value);
+    $("jsonErr").textContent = "";
+    setDirty(true);
+    runPreview();
+  } catch (e) {
+    $("jsonErr").textContent = `JSON 语法错误: ${e.message}`;
+  }
+});
+
+$("applyJsonBtn").addEventListener("click", () => {
+  try {
+    state.draftAnalysis = JSON.parse($("rawJsonArea").value);
+    $("jsonErr").textContent = "";
+    setDirty(true);
+    saveAnalysis();
+  } catch (e) {
+    $("jsonErr").textContent = `JSON 语法错误: ${e.message}`;
+  }
+});
+
+$("modeSourceBtn").addEventListener("click", () => { state.videoMode = "source"; renderVideo(false); });
+$("modeOutputBtn").addEventListener("click", () => { state.videoMode = "output"; renderVideo(false); });
+
+$("submitReviewBtn").addEventListener("click", async () => {
+  const reviewer = $("reviewerInput").value.trim();
+  const audio_listened = $("chkAudio").checked;
+  const visual_reviewed = $("chkVisual").checked;
+  if (!reviewer || (!audio_listened && !visual_reviewed)) {
+    $("reviewMsg").textContent = "请填写审核者并至少勾选一项";
+    return;
+  }
+  $("submitReviewBtn").disabled = true;
+  $("reviewMsg").textContent = "正在登记并重新审计...";
+  const { ok, data } = await apiJson(
+    `/api/fights/${encodeURIComponent(state.slug)}/rounds/${state.round}/review`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reviewer, audio_listened, visual_reviewed, layout: state.layout }),
+    }
+  );
+  $("submitReviewBtn").disabled = false;
+  if (!ok) {
+    $("reviewMsg").textContent = `失败：${data.message || data.error}`;
+    return;
+  }
+  $("reviewMsg").textContent = data.ok ? "已登记并通过审计" : "已登记（仍有待处理审计项）";
+  if (data.detail) applyDetail(data.detail, false);
+  const { ok: listOk, data: listData } = await apiJson(`/api/fights?layout=${encodeURIComponent(state.layout)}`);
+  if (listOk) {
+    state.fights = listData.fights || [];
+    renderRoundMatrix();
+  }
+});
+
+$("imgModal").addEventListener("click", () => $("imgModal").classList.remove("open"));
+
+loadFights(false);
+</script>
+</body>
+</html>
