@@ -418,6 +418,8 @@ const state = {
   jobLogText: "",
   jobPollTimer: null,
   previewTimer: null,
+  loadSeq: 0,
+  previewSeq: 0,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -522,9 +524,11 @@ function renderRoundMatrix() {
 }
 
 async function loadRound(slug, roundNum) {
+  const seq = ++state.loadSeq;
   clearBanner();
   stopJobPolling();
   const { ok, data } = await apiJson(`/api/fights/${encodeURIComponent(slug)}/rounds/${roundNum}?layout=${encodeURIComponent(state.layout)}`);
+  if (seq !== state.loadSeq) return;
   if (!ok) {
     showBanner("error", `加载第 ${roundNum} 回合失败：${esc(data.message || data.error)}`);
     return;
@@ -684,7 +688,7 @@ function stopJobPolling() {
   }
 }
 
-async function pollJobOnce(jobId) {
+async function pollJobOnce(jobId, refreshOnFinish = false) {
   const { ok, data } = await apiJson(`/api/jobs/${encodeURIComponent(jobId)}?offset=${state.jobOffset}`);
   if (!ok) return;
   state.activeJob = data;
@@ -695,23 +699,34 @@ async function pollJobOnce(jobId) {
   renderStageDrawer();
   if (data.status !== "running") {
     stopJobPolling();
-    // 作业完成后刷新回合详情与矩阵
-    const keepJob = state.activeJob;
-    const keepLog = state.jobLogText;
-    const keepStage = state.selectedStage;
-    await loadFights(true);
-    state.activeJob = keepJob;
-    state.jobLogText = keepLog;
-    state.selectedStage = keepStage;
-    renderStageBar();
-    renderStageDrawer();
+    if (refreshOnFinish && !state.dirty) {
+      const keepJob = state.activeJob;
+      const keepLog = state.jobLogText;
+      const keepStage = state.selectedStage;
+      const { ok: listOk, data: listData } = await apiJson(`/api/fights?layout=${encodeURIComponent(state.layout)}`);
+      if (listOk) {
+        state.fights = listData.fights || [];
+        renderRoundMatrix();
+      }
+      const { ok: detOk, data: detData } = await apiJson(
+        `/api/fights/${encodeURIComponent(state.slug)}/rounds/${state.round}?layout=${encodeURIComponent(state.layout)}`
+      );
+      if (detOk && !state.dirty) {
+        applyDetail(detData, true);
+      }
+      state.activeJob = keepJob;
+      state.jobLogText = keepLog;
+      state.selectedStage = keepStage;
+      renderStageBar();
+      renderStageDrawer();
+    }
   }
 }
 
 function startJobPolling(jobId) {
   stopJobPolling();
-  pollJobOnce(jobId);
-  state.jobPollTimer = setInterval(() => pollJobOnce(jobId), 700);
+  pollJobOnce(jobId, true);
+  state.jobPollTimer = setInterval(() => pollJobOnce(jobId, true), 700);
 }
 
 function renderTimeline() {
@@ -791,10 +806,12 @@ function schedulePreview() {
 
 async function runPreview() {
   if (!state.draftAnalysis) return;
+  const seq = ++state.previewSeq;
   const { ok, data } = await apiJson(
     `/api/fights/${encodeURIComponent(state.slug)}/rounds/${state.round}/preview?layout=${encodeURIComponent(state.layout)}`,
     { method: "POST", body: JSON.stringify({ analysis: state.draftAnalysis }) }
   );
+  if (seq !== state.previewSeq) return;
   if (!ok) {
     showBanner("error", `草稿预检失败：${esc(data.message || data.error)}`);
     return;

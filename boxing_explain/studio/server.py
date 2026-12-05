@@ -35,7 +35,18 @@ from .status import (
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+_PKG_ROOT = str(Path(__file__).resolve().parents[2])
 _ALLOWED_MEDIA_ROOTS = frozenset({"fights", "cache", "output"})
+
+
+def _subprocess_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["PYTHONUNBUFFERED"] = "1"
+    existing = env.get("PYTHONPATH", "")
+    parts = [p for p in existing.split(os.pathsep) if p]
+    if _PKG_ROOT not in parts:
+        env["PYTHONPATH"] = os.pathsep.join([_PKG_ROOT, *parts])
+    return env
 _ALLOWED_MEDIA_EXTS = frozenset({".mp4", ".mp3", ".wav", ".jpg", ".jpeg", ".png", ".json", ".vtt", ".log", ".txt"})
 _RUNNABLE_STAGES = frozenset({"facts", "lint", "tts", "plan", "render", "audit"})
 _VALID_LAYOUTS = frozenset({"landscape", "vertical"})
@@ -201,8 +212,7 @@ class JobManager:
             self._jobs[job_id] = job
             self._active_by_round[(slug, round_num)] = job_id
 
-        env = os.environ.copy()
-        env["PYTHONUNBUFFERED"] = "1"
+        env = _subprocess_env()
         log_fh = log_file.open("wb")
         header = f"$ {' '.join(shlex.quote(a) for a in argv)}\n".encode("utf-8")
         log_fh.write(header)
@@ -358,6 +368,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         qs = parse_qs(parsed.query)
 
         try:
+            if path == "/favicon.ico":
+                self._send_bytes(HTTPStatus.NO_CONTENT, b"", "image/x-icon")
+                return
+
             if path in ("/", "/index.html"):
                 index_file = STATIC_DIR / "index.html"
                 if not index_file.exists():
@@ -555,7 +569,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     cmd.append("--audio-listened")
                 if visual_reviewed:
                     cmd.append("--visual-reviewed")
-                proc = subprocess.run(cmd, cwd=str(self.ctx.root), capture_output=True, text=True)
+                proc = subprocess.run(cmd, cwd=str(self.ctx.root), capture_output=True, text=True, env=_subprocess_env())
                 paths = FightPaths(slug=slug, root=self.ctx.root)
                 detail = build_round_detail(paths, round_num, layout=layout)
                 self._send_json(
