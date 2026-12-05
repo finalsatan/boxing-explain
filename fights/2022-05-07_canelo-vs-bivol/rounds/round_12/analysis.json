@@ -2,130 +2,507 @@
   "number": 12,
   "start": 2025.0,
   "end": 2204.0,
-  "summary": "第十二回合终局决战，阿瓦雷兹背水一战在围绳边发动了最后几波身体与头部猛攻，但天然轻重量级的比沃尔依然高抱架密不透风，扛住重击后立刻用精准刺拳与左手重拳反制，彻底粉碎了阿瓦雷兹的绝杀希望。最终终场铃响，比沃尔高举双拳，三位裁判一致打出了一百一十五比一百一十三，用顶级的速度、步法与纪律性完成了生涯最伟大的胜利。",
-  "edge": "比沃尔稳稳控制第十二回合，以大师级防守与刺拳收官，一致判定（115-113）击败阿瓦雷兹。",
-  "intro_narration": "各位冠军们好，我是你们的拳击教练。欢迎来到十二回合大战的最终决战。",
-  "outro_narration": "十二回合史诗级大战全部拆解完了！最终三位金牌裁判一致打出一百一十五比一百一十三，德米特里比沃尔一致判定获胜，成为梅威瑟之后第二位击败阿瓦雷兹的拳手。正像解说席说的那样，比沃尔赢在更大、更强，但最重要的是更聪明、更有纪律性。感谢各位冠军一路追完十二回合，咱们下一场巅峰对决再见。",
+  "visual_style": "clean",
+  "round_theme": "铁架扛住狂轰与精准刺拳收官",
+  "summary": "第十二回合终局决战，阿瓦雷兹背水一战在围绳边发动最后几波身体与头部猛攻，但天然轻重量级的比沃尔高抱架密不透风，扛住重击后立刻用精准左刺反制，彻底粉碎绝杀希望。终场铃响，三位裁判一致打出一百一十五比一百一十三，比沃尔用速度、步法与纪律性完成生涯代表作。",
+  "edge": "比沃尔稳稳控制第十二回合，以大师级防守与刺拳收官，一致判定击败阿瓦雷兹。",
+  "intro_narration": "第十二回合终局拆解开始。",
+  "outro_narration": "十二回合大战全部拆解完了。三位裁判一致打出一百一十五比一百一十三，比沃尔成为梅威瑟之后第二位击败阿瓦雷兹的拳手。他赢在更大更强，更赢在十二回合纹丝不乱的战术纪律，咱们下一场巅峰对决再见。",
   "lessons": [
-    "面对对手最后孤注一掷的围绳狂轰，稳收高抱架再反打推开最有效",
-    "领先进入终局回合仍要保持精准刺拳迎击，用犀利反击彻底熄灭对手反扑",
-    "最后半分钟面对拼命冲锋，控制头部距离与抱架绝不给绝杀翻盘窗口",
-    "拳击场上最大的武器不是蛮力，而是十二回合始终如一的战术纪律"
+    "面对围绳边孤注一掷的狂轰，双肘夹肋紧收高架再反推最稳妥",
+    "领先进入终局回合仍要保持精准左刺迎击，直接熄灭反扑念头",
+    "最后半分钟面对低头猛冲，用高架与前臂控距彻底关死绝杀窗",
+    "拳击台上最大的武器不是蛮力，而是十二回合始终如一的纪律"
   ],
   "moments": [
     {
       "category": "defense",
-      "title": "扛住孤注一掷轰炸再反拳推退",
+      "title": "围绳铁架扛轰再反推脱困",
       "start": 2071.0,
-      "end": 2074.4,
-      "key_time": 2074.1,
+      "end": 2074.0,
+      "key_time": 2073.88,
       "actor": "比沃尔",
       "techniques": [
-        "绳边紧收抱架护头护肋",
-        "纹丝不动吃下重击",
-        "转身左手直拳推退对手"
+        "双肘夹肋高架硬扛",
+        "原地纹丝不动护头护腹",
+        "收尾左臂推点拉开空间"
       ],
-      "narration": "停一下，看第十二回合阿瓦雷兹这波孤注一掷的猛攻。他把比沃尔压在围绳边，左右手重拳往肋部和头上狂砸，但比沃尔双肘夹紧肋骨、双手死死护头，硬是一拳没被打穿。扛完这一波，比沃尔突然发力，一记舒展的左手直拳干脆把阿瓦雷兹顶退，直接打熄了这波反扑。",
-      "teaching_point": "围绳边扛住对手孤注一掷的轰炸后，果断用直拳反推拿回空间",
+      "narration": "阿瓦围绳狂轰肋部，比沃尔双肘夹紧纹丝不动。连续组合打在护架，防线一拳未穿。扛完顺势左臂推点，直接顶开空间。",
+      "teaching_point": "围绳边扛住对手孤注一掷的轰炸后，果断用前手反推拿回空间",
       "confidence": "high",
       "enabled": true,
-      "zoom": null
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "阿瓦雷兹在终局回合把比沃尔压在围绳边倾尽全力猛攻，比沃尔不慌不乱靠严密双抱架吃下全部火力",
+      "practical_drill": "被逼在围绳边挨组合时切忌盲目伸手对攻，先夹紧双肘贴额扛过峰值再推步脱困",
+      "evidence_refs": [
+        "10fps:2071.00s-2074.00s"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "r12_m1_f1",
+          "start_ms": 2071000,
+          "end_ms": 2072560,
+          "actor": "比沃尔",
+          "action": "block",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹围绳边连续挥拳猛砸肋部与头部，比沃尔双肘夹肋紧收高抱架纹丝不动"
+        },
+        {
+          "fact_id": "r12_m1_f2",
+          "start_ms": 2072560,
+          "end_ms": 2073400,
+          "actor": "比沃尔",
+          "action": "block",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹持续近身追打，比沃尔头部微倾稳稳守住高架未被打穿"
+        },
+        {
+          "fact_id": "r12_m1_f3",
+          "start_ms": 2073400,
+          "end_ms": 2074000,
+          "actor": "比沃尔",
+          "action": "frame_post",
+          "feet_visible": "not_visible",
+          "description": "扛完猛攻后比沃尔左臂顺势前伸推点阿瓦肩胸，成功顶开距离脱困"
+        }
+      ],
+      "limitations": [
+        "近景机位未拍到双方腿脚，重点拆解围绳双抱架护肋护头与收尾左臂推点"
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 2071.0,
+          "end": 2072.56,
+          "play_speed": 0.45,
+          "text": "阿瓦围绳狂轰肋部，比沃尔双肘夹紧纹丝不动。",
+          "fact_ids": ["r12_m1_f1"],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "both",
+          "power_level": "defense_move"
+        },
+        {
+          "mode": "slow",
+          "start": 2072.56,
+          "end": 2073.4,
+          "play_speed": 0.35,
+          "text": "连续组合打在护架，防线一拳未穿。",
+          "fact_ids": ["r12_m1_f2"],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "both",
+          "power_level": "defense_move"
+        },
+        {
+          "mode": "step",
+          "start": 2073.4,
+          "end": 2074.0,
+          "play_speed": 0.35,
+          "text": "扛完顺势左臂推点，直接顶开空间。",
+          "fact_ids": ["r12_m1_f3"],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "left",
+          "power_level": "feint_post",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true
+        }
+      ]
     },
     {
       "category": "combination",
-      "title": "中圈犀利左手直拳打仰阿瓦",
-      "start": 2130.0,
-      "end": 2132.6,
-      "key_time": 2131.9,
+      "title": "中圈精准左刺把阿瓦打仰",
+      "start": 2130.6,
+      "end": 2132.4,
+      "key_time": 2131.68,
       "actor": "比沃尔",
       "techniques": [
-        "刺拳接后手直拳迎击",
-        "左手直拳清晰抽中面部",
-        "打乱对手重心平衡"
+        "左刺先点量距试探",
+        "抓抬头再送冷脆左刺",
+        "清晰点仰打乱对手重心"
       ],
-      "narration": "打到最后一分多钟，比沃尔的出拳质量依然高得可怕。中圈对峙中，他先用刺拳接后手直拳试探，紧接着这一记极其干脆的左手重直拳直接穿过防线抽在阿瓦脸上，把阿瓦雷兹打得整个人向侧面仰身失衡。解说席直呼，比沃尔不只是更大更强，更重要的是实在太聪明。",
-      "teaching_point": "领先局面下不龟缩纯躲，用精准直拳迎击彻底粉碎对手反扑念头",
+      "narration": "中圈对峙比沃尔先用左刺试探量距。等阿瓦刚稳住架势，冷脆左刺直点面门。阿瓦整个人向后仰身失衡，彻底熄火。",
+      "teaching_point": "领先局面下不龟缩纯躲，用精准左刺迎击彻底熄灭反扑",
       "confidence": "high",
       "enabled": true,
-      "zoom": null
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "打到最后一分多钟阿瓦体能见底护手下沉，比沃尔先轻刺测距再送出一记干净利落的直线左刺",
+      "practical_drill": "终局领先时保持前手刺拳威胁，先轻点试探再打一记突然加速的直线冷刺",
+      "evidence_refs": [
+        "10fps:2130.60s-2132.40s"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "r12_m2_f1",
+          "start_ms": 2130600,
+          "end_ms": 2131320,
+          "actor": "比沃尔",
+          "action": "jab",
+          "feet_visible": "visible",
+          "description": "中圈对峙中比沃尔先探出左刺点向阿瓦雷兹量距试探"
+        },
+        {
+          "fact_id": "r12_m2_f2",
+          "start_ms": 2131320,
+          "end_ms": 2131800,
+          "actor": "比沃尔",
+          "action": "jab",
+          "feet_visible": "visible",
+          "description": "比沃尔背朝镜头突然加速送出一记干脆左刺清晰点中阿瓦面部"
+        },
+        {
+          "fact_id": "r12_m2_f3",
+          "start_ms": 2131800,
+          "end_ms": 2132400,
+          "actor": "阿瓦雷兹",
+          "action": "retreat",
+          "feet_visible": "visible",
+          "description": "阿瓦雷兹被点中后向侧后方仰身失衡，攻势彻底中断"
+        }
+      ],
+      "limitations": [
+        "2131.56s 10fps 逐帧清晰可见比沃尔左手直线点中面部，右手保持在躯干侧未出"
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 2130.6,
+          "end": 2131.32,
+          "play_speed": 0.35,
+          "text": "比沃尔先用左刺试探，稳稳量好距离。",
+          "fact_ids": ["r12_m2_f1"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "left",
+          "power_level": "light_probe",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true
+        },
+        {
+          "mode": "step",
+          "start": 2131.32,
+          "end": 2131.8,
+          "play_speed": 0.28,
+          "text": "突然加速左刺直点，清晰抽中面门。",
+          "fact_ids": ["r12_m2_f2"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "left",
+          "power_level": "crisp_snap",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true
+        },
+        {
+          "mode": "slow",
+          "start": 2131.8,
+          "end": 2132.4,
+          "play_speed": 0.35,
+          "text": "阿瓦仰身失衡退开，反扑彻底熄火。",
+          "fact_ids": ["r12_m2_f3"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "阿瓦雷兹",
+          "hand": "none",
+          "power_level": "defense_move"
+        }
+      ]
     },
     {
       "category": "defense",
-      "title": "最后十八秒稳稳锁死绝杀窗口",
+      "title": "最后十八秒锁死绝杀窗口",
       "start": 2183.6,
-      "end": 2186.6,
-      "key_time": 2186.0,
+      "end": 2186.52,
+      "key_time": 2186.48,
       "actor": "比沃尔",
       "techniques": [
-        "高抱架化掉最后猛扑",
-        "左手长拳压制低头突进",
-        "冷静控距不给绝杀机会"
+        "近身顶头紧收高抱架",
+        "前臂压顶封锁低头突进",
+        "左臂再点彻底关死空间"
       ],
-      "narration": "时间只剩最后十八秒，阿瓦雷兹拼尽最后一丝力气冲进来猛挥重拳，想创造一拳绝杀的奇迹。但你仔细看比沃尔的冷静，双拳稳稳架住第一波，紧接着趁阿瓦低头下潜的瞬间用左手长拳直接按住距离，滴水不漏地把阿瓦最后一线翻盘窗口彻底关死。",
-      "teaching_point": "比赛收官阶段严防对手拼命绝杀，紧收抱架加长拳控距最稳妥",
+      "narration": "最后十八秒近身顶头，比沃尔双拳架死。阿瓦压低身体猛扑，比沃尔前臂压顶卡住。等阿瓦刚抬头，左臂再点彻底锁死。",
+      "teaching_point": "收官阶段严防对手拼命绝杀，高架贴防加前臂控距最稳妥",
       "confidence": "high",
       "enabled": true,
-      "zoom": null
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "时间只剩最后十八秒，阿瓦雷兹做最后一次低头前冲试图一拳翻盘，比沃尔靠冷静贴防与前臂控距零失误化解",
+      "practical_drill": "最后二十秒领先防翻盘时保持高架不乱抡，对手低头钻怀就用前臂搭背控住退路",
+      "evidence_refs": [
+        "10fps:2183.60s-2186.52s"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "r12_m3_f1",
+          "start_ms": 2183600,
+          "end_ms": 2184680,
+          "actor": "比沃尔",
+          "action": "block",
+          "feet_visible": "not_visible",
+          "description": "最后十八秒两人近身顶头，比沃尔双手紧收高抱架严密护头"
+        },
+        {
+          "fact_id": "r12_m3_f2",
+          "start_ms": 2184680,
+          "end_ms": 2185640,
+          "actor": "比沃尔",
+          "action": "frame_post",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹低头猛扑挥拳，比沃尔用左臂前伸搭背压顶化解冲力"
+        },
+        {
+          "fact_id": "r12_m3_f3",
+          "start_ms": 2185640,
+          "end_ms": 2186520,
+          "actor": "比沃尔",
+          "action": "frame_post",
+          "feet_visible": "not_visible",
+          "description": "阿瓦雷兹转身抬头瞬间，比沃尔左臂顺势再点定距彻底关死翻盘窗口"
+        }
+      ],
+      "limitations": [
+        "近景机位未拍到脚部，重点拆解高架护头与左臂两次压顶定距"
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 2183.6,
+          "end": 2184.68,
+          "play_speed": 0.4,
+          "text": "最后十八秒近身顶头，比沃尔高架锁死。",
+          "fact_ids": ["r12_m3_f1"],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "both",
+          "power_level": "defense_move"
+        },
+        {
+          "mode": "slow",
+          "start": 2184.68,
+          "end": 2185.64,
+          "play_speed": 0.4,
+          "text": "阿瓦低头猛扑，比沃尔左臂压顶卡住。",
+          "fact_ids": ["r12_m3_f2"],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "left",
+          "power_level": "feint_post"
+        },
+        {
+          "mode": "step",
+          "start": 2185.64,
+          "end": 2186.52,
+          "play_speed": 0.4,
+          "text": "等阿瓦刚抬头，左臂再点彻底关门。",
+          "fact_ids": ["r12_m3_f3"],
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "left",
+          "power_level": "feint_post",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true
+        }
+      ]
     },
     {
       "category": "ring_control",
-      "title": "终场前精准刺拳为胜利完美收官",
+      "title": "终场前稳控中圈完美收官",
       "start": 2195.0,
-      "end": 2198.6,
-      "key_time": 2198.1,
+      "end": 2198.2,
+      "key_time": 2197.76,
       "actor": "比沃尔",
       "techniques": [
-        "最后几秒依然主动控场",
-        "左手刺拳接右手直拳",
-        "完美执行十二回合纪律"
+        "主动前踏左刺试探",
+        "中圈稳守距离不乱跑",
+        "高架轻松化解收官"
       ],
-      "narration": "最后这几秒最能体现什么叫冠军级纪律性。比沃尔明明稳操胜券，却没有满场瞎跑，依然稳稳踩好步点，主动送出干脆的左手刺拳和右手直拳把阿瓦挡在围绳边。从第一回合第一秒到第十二回合最后一秒，这套战术他一帧都没走样。",
+      "narration": "终场前比沃尔主动前踏，左刺点压试探。随后稳守中圈控距，步法一点不乱。最后高架化解压进，为十二回合完美收官。",
       "teaching_point": "十二回合始终如一的战术纪律，才是爆冷击败巨星的真正秘诀",
       "confidence": "high",
       "enabled": true,
-      "zoom": null
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "稳操胜券的最后几秒比沃尔没有满场逃跑，依然按既定步点控距收官",
+      "practical_drill": "领先到终场前十秒别盲目背身跑动，保持正对架势和前手威慑才最安全",
+      "evidence_refs": [
+        "10fps:2195.00s-2198.20s"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "r12_m4_f1",
+          "start_ms": 2195000,
+          "end_ms": 2195840,
+          "actor": "比沃尔",
+          "action": "jab",
+          "feet_visible": "visible",
+          "description": "终场前比沃尔主动前踏点出左刺试探后立刻回位"
+        },
+        {
+          "fact_id": "r12_m4_f2",
+          "start_ms": 2195840,
+          "end_ms": 2197160,
+          "actor": "比沃尔",
+          "action": "neutral",
+          "feet_visible": "visible",
+          "description": "比沃尔站稳中圈外围保持清晰距离，步法节奏毫不慌乱"
+        },
+        {
+          "fact_id": "r12_m4_f3",
+          "start_ms": 2197160,
+          "end_ms": 2198200,
+          "actor": "比沃尔",
+          "action": "block",
+          "feet_visible": "visible",
+          "description": "阿瓦雷兹做最后一次前压试探，比沃尔轻松侧移化解稳稳收官"
+        }
+      ],
+      "limitations": [
+        "高位全景清晰拍到双方脚步与中圈控距站位，未作局部放大"
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 2195.0,
+          "end": 2195.84,
+          "play_speed": 0.35,
+          "text": "终场前比沃尔主动前踏，左刺点压试探。",
+          "fact_ids": ["r12_m4_f1"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "left",
+          "power_level": "light_probe",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true
+        },
+        {
+          "mode": "slow",
+          "start": 2195.84,
+          "end": 2197.16,
+          "play_speed": 0.45,
+          "text": "稳守中圈保持距离，步法一点不乱。",
+          "fact_ids": ["r12_m4_f2"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "none",
+          "power_level": "defense_move"
+        },
+        {
+          "mode": "slow",
+          "start": 2197.16,
+          "end": 2198.2,
+          "play_speed": 0.4,
+          "text": "轻松化解最后压进，十二回合完美收官。",
+          "fact_ids": ["r12_m4_f3"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "比沃尔",
+          "hand": "none",
+          "power_level": "defense_move"
+        }
+      ]
     }
   ],
   "commentary": [
     {
-      "start": 2025.5,
-      "text": "各位冠军们好，我是你们的拳击教练。第十二回合终局决战打响，最后三分钟，阿瓦雷兹必须拼命了，而比沃尔距离创造历史只差一步。"
+      "start": 2025.6,
+      "text": "第十二回合终局决战打响，最后三分钟，阿瓦必须拼命了，比沃尔离创造历史只差一步。"
     },
     {
       "start": 2043.0,
-      "text": "前拳王雅各布斯在解说席提醒，比沃尔现在千万别冒险，只要继续躲在那记漂亮的刺拳后面稳稳收官就行。"
+      "text": "前拳王雅各布斯提醒，比沃尔现在别冒险，躲在刺拳后面稳稳收官就行。"
     },
     {
       "start": 2058.5,
-      "text": "阿瓦雷兹果断提速往里猛冲，马上就要在围绳边发动最后几波身体重击。"
+      "text": "阿瓦果断提速往里猛冲，准备在围绳边发动最后几波身体重击。"
     },
     {
-      "start": 2077.0,
-      "text": "回到比赛。解说席直叹，阿瓦的身体重拳放在中量级早就把人打跪了，但比沃尔是天然轻重量级，扛完照样纹丝不动。"
+      "start": 2077.5,
+      "text": "回到比赛，阿瓦这波身体重拳放在中量级早把人打跪了，可天然轻重量级的比沃尔纹丝不动。"
     },
     {
       "start": 2096.0,
-      "text": "过去十二年阿瓦雷兹打过十八位世界冠军，只输过梅威瑟一人，今晚他碰上了真正克制自己的技术大师。"
+      "text": "过去十二年阿瓦打过十八位世界冠军只输给过梅威瑟，今晚他碰上了真正克制自己的大师。"
     },
     {
       "start": 2113.5,
-      "text": "进入最后一半时间，阿瓦雷兹脚步已经非常沉重，比沃尔依然冷静游走寻找反击机会。"
+      "text": "进入最后一半时间，阿瓦脚步已经很沉重，比沃尔依然冷静游走寻找反击机会。"
     },
     {
-      "start": 2135.5,
-      "text": "回到场上最后五十多秒。阿瓦雷兹咬牙还在往前磨，但每一次出拳都被比沃尔看穿距离，很难形成连续杀伤。"
+      "start": 2136.0,
+      "text": "回到场上最后五十多秒，阿瓦咬牙还在往前磨，但每次出拳都被比沃尔看穿距离。"
     },
     {
       "start": 2154.0,
-      "text": "解说员感慨从没见过阿瓦雷兹在比赛里累成这样，体能见底加上节奏被彻底剥夺，确实无力回天了。"
+      "text": "解说感慨从没见过阿瓦累成这样，体能见底加上节奏被剥夺，确实无力回天了。"
     },
     {
       "start": 2171.0,
-      "text": "最后半分钟，观众全部站起来欢呼，看阿瓦雷兹最后还能不能拼出一次重拳奇迹。"
+      "text": "最后半分钟全场站起来欢呼，看阿瓦最后还能不能拼出一次绝杀奇迹。"
     },
     {
       "start": 2199.5,
-      "text": "终场铃响，比沃尔高举双拳庆祝胜利。"
+      "text": "终场铃响，比沃尔一致判定获胜，高举双拳庆祝。",
+      "stat_card": {
+        "title": "最终一致判定比分",
+        "left_label": "比沃尔",
+        "left_value": "115 × 3",
+        "right_label": "阿瓦雷兹",
+        "right_value": "113 × 3",
+        "subtitle": "UD · 卫冕 WBA 金腰带"
+      }
     }
   ]
 }
