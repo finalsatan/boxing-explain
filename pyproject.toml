@@ -30,10 +30,11 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["boxing_explain"]
+packages = ["boxing_explain", "boxing_explain.studio"]
 
 [tool.setuptools.package-data]
 boxing_explain = ["knowledge/*.json"]
+"boxing_explain.studio" = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

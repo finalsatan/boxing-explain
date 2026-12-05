@@ -178,11 +178,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--k", type=int, default=5)
     p_eval.add_argument("--iou", "--iou-threshold", dest="iou", type=float, default=0.5)
 
+    # studio（本地可观测 + 可修正 Web 工作台）
+    p_studio = sub.add_parser("studio", help="启动 Boxing Studio 本地 Web 工作台")
+    p_studio.add_argument("--root", default=".", help="项目根目录")
+    p_studio.add_argument("--host", default="127.0.0.1", help="监听地址")
+    p_studio.add_argument("--port", type=int, default=8765, help="监听端口")
+    p_studio.add_argument("--tts-python", default=None, help="外部 TTS Python 命令前缀（用于桥接 py3.13 MLX）")
+
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+
+    if args.cmd == "studio":
+        from .studio.server import serve_studio
+
+        serve_studio(Path(args.root), host=args.host, port=args.port, tts_python=args.tts_python)
+        return 0
 
     if args.cmd == "eval":
         from .eval_harness import run_eval_suite

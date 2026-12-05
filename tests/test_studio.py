@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import http.client
+import io
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from boxing_explain.artifacts import model_fingerprint
 from boxing_explain.evidence import sha256_file
@@ -17,6 +20,7 @@ from boxing_explain.schemas import (
     NarrationManifest,
     RoundAnalysis,
 )
+from boxing_explain.studio.server import StudioContext, StudioRequestHandler
 from boxing_explain.studio.status import (
     build_round_detail,
     evaluate_stages,
@@ -239,3 +243,142 @@ def test_tts_staleness_and_downstream_render_audit_stale_on_edit(tmp_path: Path)
     assert stages_after["plan"].status == "waiting"
     assert stages_after["render"].status == "stale"
     assert stages_after["audit"].status == "stale"
+
+
+class _MemorySocket:
+    def __init__(self, raw_request: bytes) -> None:
+        self._in = io.BytesIO(raw_request)
+        self.out = io.BytesIO()
+
+    def makefile(self, mode: str, *_args, **_kwargs):
+        return self._in if "r" in mode else self.out
+
+    def sendall(self, data: bytes) -> None:
+        self.out.write(data)
+
+
+def _dispatch_http(
+    ctx: StudioContext,
+    path: str,
+    *,
+    method: str = "GET",
+    body: dict | None = None,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict[str, str], bytes]:
+    """在内存流上驱动真实的 StudioRequestHandler（离线、无需绑定端口，可在沙箱内运行）。"""
+    payload = json.dumps(body).encode("utf-8") if body is not None else b""
+    hdrs = {"Host": "127.0.0.1", "Connection": "close"}
+    if body is not None:
+        hdrs["Content-Type"] = "application/json"
+        hdrs["Content-Length"] = str(len(payload))
+    if headers:
+        hdrs.update(headers)
+    head = f"{method} {path} HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in hdrs.items()) + "\r\n"
+    sock = _MemorySocket(head.encode("utf-8") + payload)
+    fake_server = SimpleNamespace(studio_ctx=ctx)
+    StudioRequestHandler(sock, ("127.0.0.1", 0), fake_server)  # type: ignore[arg-type]
+
+    resp_bytes = sock.out.getvalue()
+
+    class _RespSock:
+        def makefile(self, *_args, **_kwargs):
+            return io.BytesIO(resp_bytes)
+
+    resp = http.client.HTTPResponse(_RespSock())  # type: ignore[arg-type]
+    resp.begin()
+    return resp.status, dict(resp.getheaders()), resp.read()
+
+
+def test_server_range_request_and_media_whitelist(tmp_path: Path):
+    analysis = _make_analysis()
+    paths = _seed_round_fixture(tmp_path, analysis)
+    out_mp4 = paths.round_output(1, "landscape")
+    raw_bytes = out_mp4.read_bytes()
+
+    # 根目录外的敏感文件不应被 /media 访问
+    (tmp_path / "secret.txt").write_text("top-secret", encoding="utf-8")
+
+    ctx = StudioContext(tmp_path)
+    rel_mp4 = out_mp4.relative_to(tmp_path).as_posix()
+    status, hdrs, data = _dispatch_http(ctx, f"/media/{rel_mp4}", headers={"Range": "bytes=10-29"})
+    assert status == 206
+    assert data == raw_bytes[10:30]
+    assert hdrs.get("Content-Range") == f"bytes 10-29/{len(raw_bytes)}"
+    assert hdrs.get("Accept-Ranges") == "bytes"
+
+    # 越权路径必须被拒绝
+    st_traversal, _, _ = _dispatch_http(ctx, "/media/output/../../secret.txt")
+    assert st_traversal == 404
+    st_root, _, _ = _dispatch_http(ctx, "/media/secret.txt")
+    assert st_root == 404
+
+
+def test_server_put_validation_and_conflict_and_atomic_save(tmp_path: Path):
+    analysis = _make_analysis()
+    paths = _seed_round_fixture(tmp_path, analysis)
+    ap = paths.round_analysis(1)
+    original_disk = ap.read_text(encoding="utf-8")
+    original_sha = model_fingerprint(analysis)
+
+    ctx = StudioContext(tmp_path)
+
+    # 1) 非法 analysis 返回 422，且不修改磁盘文件
+    st_bad, _, _ = _dispatch_http(
+        ctx,
+        f"/api/fights/{paths.slug}/rounds/1/analysis",
+        method="PUT",
+        body={"analysis": {"number": "not-an-int"}, "expected_sha256": original_sha},
+    )
+    assert st_bad == 422
+    assert ap.read_text(encoding="utf-8") == original_disk
+
+    # 2) 指纹过期返回 409，且不修改磁盘文件
+    edited = analysis.model_copy(deep=True)
+    edited.commentary[0].text = "尝试覆盖写入。"
+    st_conflict, _, body_conflict = _dispatch_http(
+        ctx,
+        f"/api/fights/{paths.slug}/rounds/1/analysis",
+        method="PUT",
+        body={"analysis": edited.model_dump(mode="json"), "expected_sha256": "deadbeef"},
+    )
+    assert st_conflict == 409
+    assert json.loads(body_conflict)["current_sha256"] == original_sha
+    assert ap.read_text(encoding="utf-8") == original_disk
+
+    # 3) 正确指纹保存成功，返回重算后的 detail（tts 变 stale）
+    st_ok, _, body_ok = _dispatch_http(
+        ctx,
+        f"/api/fights/{paths.slug}/rounds/1/analysis",
+        method="PUT",
+        body={"analysis": edited.model_dump(mode="json"), "expected_sha256": original_sha},
+    )
+    assert st_ok == 200
+    detail = json.loads(body_ok)
+    stages = {s["stage"]: s for s in detail["stages"]}
+    assert stages["tts"]["status"] == "stale"
+    assert "live_01" in stages["tts"]["summary"]
+    assert detail["analysis_sha256"] == model_fingerprint(edited)
+
+    # 4) preview 不写盘
+    preview_draft = edited.model_copy(deep=True)
+    preview_draft.commentary[1].text = "哎，这一下虚晃！"
+    st_prev, _, body_prev = _dispatch_http(
+        ctx,
+        f"/api/fights/{paths.slug}/rounds/1/preview",
+        method="POST",
+        body={"analysis": preview_draft.model_dump(mode="json")},
+    )
+    assert st_prev == 200
+    prev_data = json.loads(body_prev)
+    prev_stages = {s["stage"]: s for s in prev_data["stages"]}
+    assert prev_stages["lint"]["status"] == "warn"
+    # 磁盘仍为 edited，未被 preview 改写
+    assert RoundAnalysis.model_validate_json(ap.read_text(encoding="utf-8")).commentary[1].text == edited.commentary[1].text
+
+    # 5) GET /api/fights 与 /api/fights/{slug}/rounds/1
+    st_list, _, body_list = _dispatch_http(ctx, "/api/fights")
+    assert st_list == 200
+    fights = json.loads(body_list)["fights"]
+    assert len(fights) == 1
+    assert fights[0]["slug"] == paths.slug
+    assert fights[0]["rounds"][0]["round"] == 1
