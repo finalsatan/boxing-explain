@@ -980,3 +980,18 @@ def test_job_manager_multistage_validation_sequential_and_stop_on_failure(tmp_pa
     assert job3_final is not None
     assert job3_final["status"] == "succeeded"
     assert executed_single == ["lint"]
+
+
+def test_modular_frontend_assets_served_with_expected_content_types(tmp_path: Path):
+    ctx = StudioContext(tmp_path)
+    expected = [
+        ("/", "text/html", b"/static/studio.css"),
+        ("/static/studio.css", "text/css", b"--accent:"),
+        ("/static/panels.js", "application/javascript", b"export function renderDossierPanel"),
+        ("/static/app.js", "application/javascript", b'from "/static/panels.js"'),
+    ]
+    for path, ctype_sub, marker in expected:
+        st, hdrs, body = _dispatch_http(ctx, path)
+        assert st == 200, f"Expected 200 for {path}, got {st}"
+        assert ctype_sub in hdrs.get("Content-Type", ""), f"Bad Content-Type for {path}: {hdrs.get('Content-Type')}"
+        assert marker in body, f"Missing expected marker {marker!r} in {path}"
