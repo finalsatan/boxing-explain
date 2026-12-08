@@ -19,9 +19,13 @@ from ..fact_extractor import load_round_facts
 from ..linter import lint_analysis
 from ..pipeline import FightPaths, load_segmentation
 from ..planner import plan_round_timeline
+from ..pose_chirality import pose_backend_available
 from ..schemas import (
     AuditReport,
+    BeatPhysicalFacts,
     LintIssue,
+    MomentBeat,
+    MomentPhysicalFacts,
     NarrationManifest,
     RoundAnalysis,
     RoundPhysicalFacts,
@@ -42,6 +46,9 @@ _SEMANTIC_KEY_RE = re.compile(r"\b(live_\d+|moment_\d+(?:_b\d+)?|intro|outro)\b"
 
 # 大文件（200MB+ mp4）SHA-256 缓存：仅以 (resolved_path, size, mtime_ns) 作缓存键，不以 mtime 作状态真值。
 _SHA256_CACHE: dict[tuple[str, int, int], str] = {}
+
+# /api/fights 轮询用的回合摘要轻量 stat 签名缓存：任意关键产物增删或 size/mtime_ns 变更即自动失效。
+_ROUND_SUMMARY_CACHE: dict[tuple[str, str, int, str], tuple[tuple, dict]] = {}
 
 
 def cached_sha256_file(path: Path) -> str:
@@ -130,6 +137,18 @@ class LineView(BaseModel):
     max_chars: int | None = None
     output_ms: int | None = None
     issues: list[Issue] = Field(default_factory=list)
+    actor: str | None = None
+    hand: str | None = None
+    power_level: str | None = None
+    torso_view: str | None = None
+    stationary_guard_hand: str | None = None
+    hand_verified: bool | None = None
+    play_speed: float | None = None
+    claim_kind: str | None = None
+    feet_visible: str | None = None
+    physics: dict | None = None
+    moment_slow8x_url: str | None = None
+    moment_audio_1x_url: str | None = None
 
 
 # ---------- 句子索引与位置映射 ----------
@@ -914,6 +933,79 @@ def _resolve_output_ms(
     return None
 
 
+def _match_moment_facts(
+    analysis: RoundAnalysis, raw_idx: int, facts: RoundPhysicalFacts | None
+) -> MomentPhysicalFacts | None:
+    """按 (start, end) 容差 <= 0.05s 匹配 MomentPhysicalFacts，未命中则按原始 enabled 序号回退。"""
+    if facts is None or raw_idx < 0 or raw_idx >= len(analysis.moments):
+        return None
+    m = analysis.moments[raw_idx]
+    for fm in facts.moments:
+        if abs(fm.start - m.start) <= 0.05 and abs(fm.end - m.end) <= 0.05:
+            return fm
+    if m.enabled:
+        enabled_raw_idx = sum(1 for mm in analysis.moments[: raw_idx + 1] if mm.enabled)
+        for fm in facts.moments:
+            if fm.moment_index == enabled_raw_idx:
+                return fm
+    return None
+
+
+def _match_beat_facts(
+    beat: MomentBeat, beat_1based: int, mf: MomentPhysicalFacts | None
+) -> BeatPhysicalFacts | None:
+    if mf is None or beat.mode == "freeze":
+        return None
+    by_idx: BeatPhysicalFacts | None = None
+    for fb in mf.beats:
+        if fb.beat_index == beat_1based:
+            by_idx = fb
+            if beat.end is None or (abs(fb.start - beat.start) <= 0.05 and abs(fb.end - beat.end) <= 0.05):
+                return fb
+    if beat.end is not None:
+        for fb in mf.beats:
+            if abs(fb.start - beat.start) <= 0.05 and abs(fb.end - beat.end) <= 0.05:
+                return fb
+    return by_idx
+
+
+def _beat_physics_dict(beat: MomentBeat, bf: BeatPhysicalFacts | None) -> dict | None:
+    if bf is None:
+        return None
+    data = bf.model_dump(mode="json")
+    data["dwell_conflict"] = bool(
+        bf.contact_dwell_ms >= 200
+        and bf.impact_transient_db < 5.5
+        and beat.power_level == "heavy_power"
+    )
+    data["hand_conflict"] = bool(
+        bf.dominant_hand in ("left", "right")
+        and beat.hand in ("left", "right")
+        and bf.dominant_hand != beat.hand
+    )
+    return data
+
+
+def _resolve_moment_fact_urls(
+    mf: MomentPhysicalFacts | None, round_cache: Path, root: Path
+) -> tuple[str | None, str | None]:
+    if mf is None:
+        return None, None
+    slow8x_url: str | None = None
+    audio_1x_url: str | None = None
+    if mf.slow8x_video:
+        sp = Path(mf.slow8x_video)
+        full_sp = sp if sp.is_absolute() else round_cache / sp
+        if full_sp.is_file():
+            slow8x_url = _media_url(full_sp, root)
+    if mf.audio_1x:
+        ap = Path(mf.audio_1x)
+        full_ap = ap if ap.is_absolute() else round_cache / ap
+        if full_ap.is_file():
+            audio_1x_url = _media_url(full_ap, root)
+    return slow8x_url, audio_1x_url
+
+
 def _build_line_views(ctx: RoundCtx, stages: list[StageState]) -> list[LineView]:
     if ctx.analysis is None:
         return []
@@ -936,7 +1028,6 @@ def _build_line_views(ctx: RoundCtx, stages: list[StageState]) -> list[LineView]
             max_chars_by_key[fx.key] = min(max_chars_by_key.get(fx.key, fx.suggested_max_chars), fx.suggested_max_chars)
 
     # collect issues by key
-    valid_keys = {r.key for r in ctx.lines}
     issues_by_key: dict[str, list[Issue]] = {r.key: [] for r in ctx.lines}
     for st in stages:
         for iss in st.issues:
@@ -946,6 +1037,17 @@ def _build_line_views(ctx: RoundCtx, stages: list[StageState]) -> list[LineView]
                 issues_by_key[iss.key].append(iss)
             elif f"{iss.key}_b01" in issues_by_key:
                 issues_by_key[f"{iss.key}_b01"].append(iss)
+
+    moment_facts_cache: dict[int, tuple[MomentPhysicalFacts | None, str | None, str | None]] = {}
+
+    def _moment_facts_info(raw_idx: int) -> tuple[MomentPhysicalFacts | None, str | None, str | None]:
+        cached = moment_facts_cache.get(raw_idx)
+        if cached is None:
+            mf = _match_moment_facts(ctx.analysis, raw_idx, ctx.facts)  # type: ignore[arg-type]
+            slow_u, aud_u = _resolve_moment_fact_urls(mf, rc, ctx.root)
+            cached = (mf, slow_u, aud_u)
+            moment_facts_cache[raw_idx] = cached
+        return cached
 
     edit_map = ctx.edit_map if ctx.render_fresh else None
     views: list[LineView] = []
@@ -971,6 +1073,38 @@ def _build_line_views(ctx: RoundCtx, stages: list[StageState]) -> list[LineView]
         sched_dict = sched_pair[0] if sched_pair else None
         seg_start = sched_pair[1] if sched_pair else None
 
+        extra: dict = {}
+        if ref.kind == "beat" and len(ref.path) == 4 and ref.path[0] == "moments":
+            raw_idx = int(ref.path[1])
+            b_idx0 = int(ref.path[3])
+            m = ctx.analysis.moments[raw_idx]
+            b = m.beats[b_idx0]
+            mf, slow_u, aud_u = _moment_facts_info(raw_idx)
+            bf = _match_beat_facts(b, b_idx0 + 1, mf)
+            extra = {
+                "actor": b.actor or m.actor,
+                "hand": b.hand,
+                "power_level": b.power_level,
+                "torso_view": b.torso_view,
+                "stationary_guard_hand": b.stationary_guard_hand,
+                "hand_verified": b.hand_verified,
+                "play_speed": b.play_speed,
+                "claim_kind": b.claim_kind,
+                "feet_visible": b.feet_visible,
+                "physics": _beat_physics_dict(b, bf),
+                "moment_slow8x_url": slow_u,
+                "moment_audio_1x_url": aud_u,
+            }
+        elif ref.kind == "moment" and len(ref.path) >= 2 and ref.path[0] == "moments":
+            raw_idx = int(ref.path[1])
+            m = ctx.analysis.moments[raw_idx]
+            _, slow_u, aud_u = _moment_facts_info(raw_idx)
+            extra = {
+                "actor": m.actor,
+                "moment_slow8x_url": slow_u,
+                "moment_audio_1x_url": aud_u,
+            }
+
         views.append(
             LineView(
                 key=ref.key,
@@ -988,6 +1122,7 @@ def _build_line_views(ctx: RoundCtx, stages: list[StageState]) -> list[LineView]
                 max_chars=max_chars_by_key.get(ref.key),
                 output_ms=_resolve_output_ms(ref, edit_map, sched_dict, seg_start),
                 issues=issues_by_key.get(ref.key, []),
+                **extra,
             )
         )
     return views
@@ -1072,6 +1207,7 @@ def _build_timeline(ctx: RoundCtx) -> dict | None:
 def _collect_gallery(ctx: RoundCtx) -> dict[str, list[dict[str, str]]]:
     audit_frames: list[dict[str, str]] = []
     sync_sheets: list[dict[str, str]] = []
+    ruler_frames: list[dict[str, str]] = []
     audit_dir = ctx.render_cache / "audit_frames"
     if audit_dir.exists():
         for jpg in sorted(audit_dir.glob("*.jpg")):
@@ -1080,7 +1216,16 @@ def _collect_gallery(ctx: RoundCtx) -> dict[str, list[dict[str, str]]]:
                 sync_sheets.append(entry)
             else:
                 audit_frames.append(entry)
-    return {"audit_frames": audit_frames, "sync_sheets": sync_sheets}
+    rulers_dir = ctx.round_cache / "frames" / "rulers"
+    if rulers_dir.exists():
+        img_paths = sorted(
+            p for p in rulers_dir.iterdir() if p.is_file() and p.suffix.lower() in (".jpg", ".png")
+        )
+        for img in img_paths:
+            ruler_frames.append(
+                {"name": img.name, "url": _media_url(img, ctx.root), "path": _rel_to_root(img, ctx.root)}
+            )
+    return {"audit_frames": audit_frames, "sync_sheets": sync_sheets, "ruler_frames": ruler_frames}
 
 
 def build_round_detail(
@@ -1103,6 +1248,16 @@ def build_round_detail(
 
     output_video_url = _media_url(ctx.output_video, ctx.root) if ctx.output_video.exists() else None
     gallery = _collect_gallery(ctx)
+    round_meta = (
+        {
+            "round_theme": ctx.analysis.round_theme,
+            "summary": ctx.analysis.summary,
+            "edge": ctx.analysis.edge,
+            "lessons": list(ctx.analysis.lessons),
+        }
+        if ctx.analysis is not None
+        else None
+    )
 
     return {
         "slug": paths.slug,
@@ -1111,6 +1266,8 @@ def build_round_detail(
         "layout": layout,
         "analysis_sha256": ctx.analysis_sha256,
         "analysis": ctx.analysis.model_dump(mode="json") if ctx.analysis is not None else None,
+        "round_meta": round_meta,
+        "pose_backend_available": bool(pose_backend_available()),
         "stages": [s.model_dump(mode="json") for s in stages],
         "lines": [lv.model_dump(mode="json") for lv in lines],
         "timeline": timeline,
@@ -1166,28 +1323,59 @@ def _discover_rounds_for_fight(paths: FightPaths) -> list[int]:
     return sorted(nums)
 
 
+def _stat_tuple(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_size, st.st_mtime_ns)
+
+
+def _round_summary_stat_sig(paths: FightPaths, round_num: int, layout: str) -> tuple:
+    rc = paths.round_cache(round_num)
+    wc = paths.round_render_cache(round_num, layout)
+    watched = (
+        paths.round_analysis(round_num),
+        rc / "facts" / "facts.json",
+        rc / "narration" / "manifest.json",
+        rc / "narration",
+        wc / "render_manifest.json",
+        wc / "audit_report.json",
+        wc / "review_completion.json",
+        paths.round_output(round_num, layout),
+    )
+    return tuple(_stat_tuple(p) for p in watched)
+
+
 def list_fights_summary(root: Path, *, layout: str = "landscape") -> list[dict]:
     """扫描 <root>/fights/*，返回比赛列表与每回合各阶段状态矩阵。"""
     fights_dir = root / "fights"
     if not fights_dir.exists():
         return []
+    resolved_root = str(root.resolve())
     out: list[dict] = []
     for d in sorted(p for p in fights_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
         paths = FightPaths(slug=d.name, root=root)
         round_nums = _discover_rounds_for_fight(paths)
         rounds_summary = []
         for r in round_nums:
+            cache_key = (resolved_root, d.name, r, layout)
+            sig = _round_summary_stat_sig(paths, r, layout)
+            cached = _ROUND_SUMMARY_CACHE.get(cache_key)
+            if cached is not None and cached[0] == sig:
+                rounds_summary.append(cached[1])
+                continue
             ctx = load_round_ctx(paths, r, layout=layout)
             stages = evaluate_stages(ctx)
-            rounds_summary.append(
-                {
-                    "round": r,
-                    "stages": [
-                        {"stage": s.stage, "status": s.status, "summary": s.summary}
-                        for s in stages
-                    ],
-                }
-            )
+            entry = {
+                "round": r,
+                "stages": [
+                    {"stage": s.stage, "status": s.status, "summary": s.summary}
+                    for s in stages
+                ],
+            }
+            _ROUND_SUMMARY_CACHE[cache_key] = (sig, entry)
+            rounds_summary.append(entry)
         out.append(
             {
                 "slug": d.name,

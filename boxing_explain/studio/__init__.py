@@ -1,5 +1,10 @@
 """Boxing Studio：解说视频流水线的可观测 + 可修正本地工作台。"""
 
+from .readers import (
+    load_fight_dossier,
+    load_round_commentary,
+    load_round_inspection,
+)
 from .status import (
     AudioFacts,
     Issue,
@@ -34,6 +39,9 @@ __all__ = [
     "line_index",
     "lint_location_to_key",
     "list_fights_summary",
+    "load_fight_dossier",
+    "load_round_commentary",
     "load_round_ctx",
+    "load_round_inspection",
     "preview_analysis",
 ]

@@ -22,11 +22,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from ..artifacts import model_fingerprint
 from ..pipeline import FightPaths
 from ..schemas import RoundAnalysis
+from .readers import (
+    load_fight_dossier,
+    load_round_commentary,
+    load_round_inspection,
+)
 from .status import (
     StageId,
     build_round_detail,
@@ -37,6 +42,13 @@ from .status import (
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 _PKG_ROOT = str(Path(__file__).resolve().parents[2])
 _ALLOWED_MEDIA_ROOTS = frozenset({"fights", "cache", "output"})
+_ALLOWED_STATIC_EXTS = frozenset({".css", ".js", ".html", ".svg"})
+_STATIC_CONTENT_TYPES = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".svg": "image/svg+xml",
+}
 
 
 def _subprocess_env() -> dict[str, str]:
@@ -47,7 +59,7 @@ def _subprocess_env() -> dict[str, str]:
     if _PKG_ROOT not in parts:
         env["PYTHONPATH"] = os.pathsep.join([_PKG_ROOT, *parts])
     return env
-_ALLOWED_MEDIA_EXTS = frozenset({".mp4", ".mp3", ".wav", ".jpg", ".jpeg", ".png", ".json", ".vtt", ".log", ".txt"})
+_ALLOWED_MEDIA_EXTS = frozenset({".mp4", ".mp3", ".wav", ".jpg", ".jpeg", ".png", ".json", ".vtt", ".log", ".txt", ".md"})
 _RUNNABLE_STAGES = frozenset({"facts", "lint", "tts", "plan", "render", "audit"})
 _VALID_LAYOUTS = frozenset({"landscape", "vertical"})
 _SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -59,6 +71,8 @@ class Job(BaseModel):
     slug: str
     round: int
     stage: StageId
+    stages: list[StageId] = Field(default_factory=list)
+    current_stage: StageId | None = None
     layout: str
     argv: list[str]
     status: str  # running | succeeded | failed
@@ -101,6 +115,26 @@ def _resolve_media_path(root: Path, raw_rel: str) -> Path | None:
     if not candidate.is_file():
         return None
     return candidate
+
+
+def _resolve_static_path(raw_name: str) -> Path | None:
+    """将 /static/<filename> 严格解析到 STATIC_DIR 内的扁平白名单文件，拒绝任何目录穿越。"""
+    name = unquote(raw_name)
+    if not name or "\x00" in name or "/" in name or "\\" in name or name in (".", ".."):
+        return None
+    if Path(name).name != name:
+        return None
+    candidate = STATIC_DIR / name
+    if candidate.suffix.lower() not in _ALLOWED_STATIC_EXTS:
+        return None
+    try:
+        resolved = candidate.resolve()
+        static_root = STATIC_DIR.resolve()
+    except OSError:
+        return None
+    if resolved.parent != static_root or not resolved.is_file():
+        return None
+    return resolved
 
 
 def _parse_range_header(header: str, file_size: int) -> tuple[int, int] | None:
@@ -147,64 +181,106 @@ class JobManager:
             jid = self._active_by_round.get((slug, round_num))
             return self._jobs.get(jid) if jid else None
 
-    def start(
+    def _build_stage_argv(
         self,
         slug: str,
         round_num: int,
         stage: str,
         *,
+        layout: str,
+        force: bool,
+        asr_check: bool,
+    ) -> list[str]:
+        if stage == "tts" and self.tts_python:
+            prefix = shlex.split(self.tts_python)
+        else:
+            prefix = [sys.executable]
+
+        argv = [
+            *prefix,
+            "-m",
+            "boxing_explain.cli",
+            stage,
+            slug,
+            "--rounds",
+            str(round_num),
+            "--root",
+            str(self.root),
+        ]
+        if stage in ("render", "audit"):
+            argv.extend(["--layout", layout])
+        if stage == "facts" or (stage == "tts" and force):
+            argv.append("--force")
+        if stage == "tts" and asr_check:
+            argv.append("--asr-check")
+        return argv
+
+    def _run_stage(self, argv: list[str], log_fh: Any, env: dict[str, str]) -> int:
+        proc = subprocess.Popen(
+            argv,
+            cwd=str(self.root),
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            env=env,
+        )
+        return proc.wait()
+
+    def start(
+        self,
+        slug: str,
+        round_num: int,
+        stage: str | None = None,
+        *,
+        stages: list[str] | None = None,
         layout: str = "landscape",
         force: bool = False,
         asr_check: bool = False,
     ) -> tuple[Job, bool]:
-        """启动作业；若同回合已有运行中作业则返回 (existing_job, False)。"""
-        if stage not in _RUNNABLE_STAGES:
-            raise ValueError(f"不支持从 Studio 运行阶段: {stage}")
+        """启动单阶段或多阶段串行作业；若同回合已有运行中作业则返回 (existing_job, False)。"""
+        stage_list: list[str]
+        if stages is not None:
+            if not isinstance(stages, list) or not stages:
+                raise ValueError("stages 必须是非空阶段列表")
+            stage_list = []
+            for st in stages:
+                if not isinstance(st, str) or st not in _RUNNABLE_STAGES:
+                    raise ValueError(f"不支持从 Studio 运行阶段: {st!r}")
+                stage_list.append(st)
+        else:
+            if not stage or stage not in _RUNNABLE_STAGES:
+                raise ValueError(f"不支持从 Studio 运行阶段: {stage}")
+            stage_list = [stage]
+
         _safe_slug(slug)
         layout = _safe_layout(layout)
+        primary_stage = stage_list[0]
 
         with self._lock:
             prev_id = self._active_by_round.get((slug, round_num))
             if prev_id and self._jobs[prev_id].status == "running":
                 return self._jobs[prev_id], False
 
-            job_id = f"{stage}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+            prefix_tag = primary_stage if len(stage_list) == 1 else "pipeline"
+            job_id = f"{prefix_tag}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
             paths = FightPaths(slug=slug, root=self.root)
             log_dir = paths.round_cache(round_num) / "studio_jobs"
             log_dir.mkdir(parents=True, exist_ok=True)
             log_file = log_dir / f"{job_id}.log"
 
-            if stage == "tts" and self.tts_python:
-                prefix = shlex.split(self.tts_python)
-            else:
-                prefix = [sys.executable]
-
-            argv = [
-                *prefix,
-                "-m",
-                "boxing_explain.cli",
-                stage,
-                slug,
-                "--rounds",
-                str(round_num),
-                "--root",
-                str(self.root),
-            ]
-            if stage in ("render", "audit"):
-                argv.extend(["--layout", layout])
-            if stage == "facts" or (stage == "tts" and force):
-                argv.append("--force")
-            if stage == "tts" and asr_check:
-                argv.append("--asr-check")
+            first_argv = self._build_stage_argv(
+                slug, round_num, primary_stage, layout=layout, force=force, asr_check=asr_check
+            )
 
             rel_log = log_file.relative_to(self.root).as_posix()
             job = Job(
                 id=job_id,
                 slug=slug,
                 round=round_num,
-                stage=stage,  # type: ignore[arg-type]
+                stage=primary_stage,  # type: ignore[arg-type]
+                stages=stage_list,  # type: ignore[arg-type]
+                current_stage=primary_stage,  # type: ignore[arg-type]
                 layout=layout,
-                argv=argv,
+                argv=first_argv,
                 status="running",
                 started_at=_now_iso(),
                 log_path=rel_log,
@@ -214,38 +290,41 @@ class JobManager:
 
         env = _subprocess_env()
         log_fh = log_file.open("wb")
-        header = f"$ {' '.join(shlex.quote(a) for a in argv)}\n".encode("utf-8")
-        log_fh.write(header)
-        log_fh.flush()
-
-        try:
-            proc = subprocess.Popen(
-                argv,
-                cwd=str(self.root),
-                stdout=log_fh,
-                stderr=subprocess.STDOUT,
-                env=env,
-            )
-        except Exception as exc:  # noqa: BLE001
-            log_fh.write(f"[studio] 启动子进程失败: {exc}\n".encode("utf-8"))
-            log_fh.close()
-            with self._lock:
-                self._jobs[job_id] = job.model_copy(
-                    update={"status": "failed", "exit_code": -1, "ended_at": _now_iso()}
-                )
-            return self._jobs[job_id], True
 
         def _waiter() -> None:
+            final_rc = 0
             try:
-                rc = proc.wait()
+                for st in stage_list:
+                    st_argv = self._build_stage_argv(
+                        slug, round_num, st, layout=layout, force=force, asr_check=asr_check
+                    )
+                    with self._lock:
+                        cur = self._jobs[job_id]
+                        self._jobs[job_id] = cur.model_copy(
+                            update={"current_stage": st, "argv": st_argv}
+                        )
+                    if len(stage_list) > 1:
+                        log_fh.write(f"=== [studio] stage: {st} ===\n".encode("utf-8"))
+                    log_fh.write(f"$ {' '.join(shlex.quote(a) for a in st_argv)}\n".encode("utf-8"))
+                    log_fh.flush()
+                    try:
+                        rc = self._run_stage(st_argv, log_fh, env)
+                    except Exception as exc:  # noqa: BLE001
+                        log_fh.write(f"[studio] 启动子进程失败: {exc}\n".encode("utf-8"))
+                        log_fh.flush()
+                        final_rc = -1
+                        break
+                    final_rc = rc
+                    if rc != 0:
+                        break
             finally:
                 log_fh.close()
             with self._lock:
                 cur = self._jobs[job_id]
                 self._jobs[job_id] = cur.model_copy(
                     update={
-                        "status": "succeeded" if rc == 0 else "failed",
-                        "exit_code": rc,
+                        "status": "succeeded" if final_rc == 0 else "failed",
+                        "exit_code": final_rc,
                         "ended_at": _now_iso(),
                     }
                 )
@@ -360,6 +439,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         if parsed.path.startswith("/media/"):
             self._serve_media(parsed.path[len("/media/") :], head_only=True)
             return
+        if parsed.path.startswith("/static/"):
+            self._serve_static(parsed.path[len("/static/") :], head_only=True)
+            return
         self._send_bytes(HTTPStatus.NOT_FOUND, b"", "text/plain; charset=utf-8", head_only=True)
 
     def do_GET(self) -> None:  # noqa: N802
@@ -380,6 +462,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 self._send_bytes(HTTPStatus.OK, index_file.read_bytes(), "text/html; charset=utf-8")
                 return
 
+            if path.startswith("/static/"):
+                self._serve_static(path[len("/static/") :], head_only=False)
+                return
+
             if path.startswith("/media/"):
                 self._serve_media(path[len("/media/") :], head_only=False)
                 return
@@ -388,6 +474,38 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 layout = _safe_layout(qs.get("layout", ["landscape"])[0])
                 fights = list_fights_summary(self.ctx.root, layout=layout)
                 self._send_json(HTTPStatus.OK, {"fights": fights, "layout": layout})
+                return
+
+            m_dossier = re.match(r"^/api/fights/([^/]+)/dossier$", path)
+            if m_dossier:
+                slug = _safe_slug(unquote(m_dossier.group(1)))
+                paths = FightPaths(slug=slug, root=self.ctx.root)
+                if not paths.fight_dir.exists():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "fight_not_found"})
+                    return
+                self._send_json(HTTPStatus.OK, load_fight_dossier(paths))
+                return
+
+            m_comm = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)/commentary$", path)
+            if m_comm:
+                slug = _safe_slug(unquote(m_comm.group(1)))
+                round_num = int(m_comm.group(2))
+                paths = FightPaths(slug=slug, root=self.ctx.root)
+                if not paths.fight_dir.exists():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "fight_not_found"})
+                    return
+                self._send_json(HTTPStatus.OK, load_round_commentary(paths, round_num))
+                return
+
+            m_insp = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)/inspection$", path)
+            if m_insp:
+                slug = _safe_slug(unquote(m_insp.group(1)))
+                round_num = int(m_insp.group(2))
+                paths = FightPaths(slug=slug, root=self.ctx.root)
+                if not paths.fight_dir.exists():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "fight_not_found"})
+                    return
+                self._send_json(HTTPStatus.OK, load_round_inspection(paths, round_num))
                 return
 
             m_round = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)$", path)
@@ -515,19 +633,36 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 body = self._read_json_body()
                 slug = _safe_slug(str(body.get("slug", "")))
                 round_num = int(body["round"])
-                stage = str(body.get("stage", ""))
+                raw_stages = body.get("stages")
+                raw_stage = body.get("stage")
                 layout = _safe_layout(body.get("layout", "landscape"))
                 force = bool(body.get("force", False))
                 asr_check = bool(body.get("asr_check", False))
-                job, started = self.ctx.jobs.start(
-                    slug, round_num, stage, layout=layout, force=force, asr_check=asr_check
-                )
+                if raw_stages is not None:
+                    job, started = self.ctx.jobs.start(
+                        slug,
+                        round_num,
+                        stages=raw_stages,
+                        layout=layout,
+                        force=force,
+                        asr_check=asr_check,
+                    )
+                else:
+                    job, started = self.ctx.jobs.start(
+                        slug,
+                        round_num,
+                        str(raw_stage or ""),
+                        layout=layout,
+                        force=force,
+                        asr_check=asr_check,
+                    )
                 if not started:
+                    running_label = job.current_stage or job.stage
                     self._send_json(
                         HTTPStatus.CONFLICT,
                         {
                             "error": "job_running",
-                            "message": f"第 {round_num} 回合已有正在运行的作业（{job.stage}）",
+                            "message": f"第 {round_num} 回合已有正在运行的作业（{running_label}）",
                             "job": job.model_dump(mode="json"),
                         },
                     )
@@ -589,6 +724,14 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "internal_error", "message": str(exc)})
 
+    def _serve_static(self, raw_name: str, *, head_only: bool) -> None:
+        target = _resolve_static_path(raw_name)
+        if target is None:
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "static_not_found"})
+            return
+        ctype = _STATIC_CONTENT_TYPES.get(target.suffix.lower(), "application/octet-stream")
+        self._send_bytes(HTTPStatus.OK, target.read_bytes(), ctype, head_only=head_only)
+
     def _serve_media(self, raw_rel: str, *, head_only: bool) -> None:
         target = _resolve_media_path(self.ctx.root, raw_rel)
         if target is None:
@@ -596,9 +739,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
 
         file_size = target.stat().st_size
-        ctype, _ = mimetypes.guess_type(str(target))
-        if not ctype:
-            ctype = "application/octet-stream"
+        if target.suffix.lower() == ".md":
+            ctype = "text/markdown; charset=utf-8"
+        else:
+            ctype, _ = mimetypes.guess_type(str(target))
+            if not ctype:
+                ctype = "application/octet-stream"
 
         range_hdr = self.headers.get("Range")
         if range_hdr:
