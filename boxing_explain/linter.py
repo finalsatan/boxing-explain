@@ -15,7 +15,13 @@ from __future__ import annotations
 
 import re
 
-from .schemas import LintIssue, RoundAnalysis, RoundPhysicalFacts
+from .punch_terms import (
+    detect_terms,
+    subtype_conflicts,
+    term_categories,
+    unclassified_heavy_phrases,
+)
+from .schemas import LintIssue, PunchEvent, RoundAnalysis, RoundPerception, RoundPhysicalFacts
 from .quality import FOOTWORK_RE, MAX_ACTION_HOLD, beat_evidence_issues
 from .verify import check_analysis_alignment
 
@@ -263,11 +269,216 @@ def _lint_beat_against_facts(
     return issues
 
 
+_CONCRETE_TERM_CATS = frozenset(
+    {
+        "jab",
+        "jab_flick",
+        "jab_power",
+        "jab_double",
+        "post",
+        "paw",
+        "rear_straight",
+        "right_straight",
+        "left_straight",
+        "hook",
+        "uppercut",
+    }
+)
+_SUBTYPE_TERM_CATS = frozenset({"jab_flick", "jab_power", "jab_double", "post", "paw", "feint"})
+_OUTCOME_LANDED_WORDS = ("打中", "命中", "打仰", "击中", "砸中", "重创")
+
+
+def _lint_text_punch_terms(
+    text: str,
+    location: str,
+    *,
+    hand_role: str | None = None,
+    punch_type: str | None = None,
+    lead_subtype: str | None = None,
+) -> list[LintIssue]:
+    """taxonomy@2 术语门禁（不依赖感知层即可拦截未定类重拳与子类冲突）。"""
+
+    issues: list[LintIssue] = []
+    unclassified = unclassified_heavy_phrases(text)
+    if unclassified:
+        issues.append(
+            LintIssue(
+                severity="error",
+                code="AMBIGUOUS_TERM",
+                location=location,
+                message=f"出现未定类手部重拳说法 {unclassified}：「{text[:28]}」",
+                suggestion="明确写出具体拳型（如后手直拳/前手勾拳/上勾拳），若看不清则降级为「出拳」",
+            )
+        )
+
+    cats = term_categories(text)
+    # 明确写出「左手直拳 / 前手直拳」但结构化标签不支持 jab_power
+    if ("jab_power" in cats or "left_straight" in cats) and lead_subtype not in (None, "jab_power"):
+        issues.append(
+            LintIssue(
+                severity="error",
+                code="AMBIGUOUS_TERM",
+                location=location,
+                message=(
+                    f"台词出现「前手直拳/重刺/左直」，但标注 lead_subtype={lead_subtype!r} 不支持带步重刺："
+                    f"「{text[:28]}」"
+                ),
+                suggestion="轻点刺请用「轻刺/刺拳」，顶架请用「伸臂顶架」，确认带步送重心才标 jab_power",
+            )
+        )
+
+    for conflict in subtype_conflicts(
+        text,
+        hand_role=hand_role,
+        punch_type=punch_type,
+        lead_subtype=lead_subtype,
+    ):
+        code = "LEAD_SUBTYPE_MISMATCH" if "lead_subtype" in conflict else "PUNCH_TYPE_MISMATCH"
+        issues.append(
+            LintIssue(
+                severity="error",
+                code=code,
+                location=location,
+                message=f"{conflict}：「{text[:28]}」",
+                suggestion="对齐感知层事件标签或降级为中性描述",
+            )
+        )
+    return issues
+
+
+def _lint_beat_against_perception(
+    b,
+    location: str,
+    perception: RoundPerception,
+) -> list[LintIssue]:
+    """强门禁三：基于感知层 RoundPerception 校验分拍事件绑定、拳型、子类、命中与置信度。"""
+
+    issues: list[LintIssue] = []
+    text = b.text
+    cats = term_categories(text)
+    concrete_hits = [w for w, c in detect_terms(text) if c in _CONCRETE_TERM_CATS]
+
+    bound_events: list[PunchEvent] = []
+    missing_ids: list[str] = []
+    for eid in b.event_ids:
+        ev = perception.event_by_id(eid)
+        if ev is None:
+            missing_ids.append(eid)
+        else:
+            bound_events.append(ev)
+
+    if missing_ids:
+        issues.append(
+            LintIssue(
+                severity="error",
+                code="PUNCH_CLAIM_UNBOUND",
+                location=location,
+                message=f"分拍引用了感知层中不存在的事件 ID {missing_ids}",
+                suggestion="运行 perceive 更新 perception.json 并核对 event_ids",
+            )
+        )
+
+    if concrete_hits and not bound_events:
+        issues.append(
+            LintIssue(
+                severity="error",
+                code="PUNCH_CLAIM_UNBOUND",
+                location=location,
+                message=f"台词断言具体拳种 {concrete_hits}，但分拍未绑定任何感知层 event_ids：「{text[:28]}」",
+                suggestion="绑定对应时间窗内的 PunchEvent.event_id，或降级为中性描述",
+            )
+        )
+        return issues
+
+    if not bound_events:
+        return issues
+
+    # 检查台词拳种/子类是否至少与一个绑定事件相容
+    all_event_conflicts: list[list[str]] = []
+    for ev in bound_events:
+        all_event_conflicts.append(
+            subtype_conflicts(
+                text,
+                hand_role=ev.hand_role if ev.hand_role != "unknown" else None,
+                punch_type=ev.punch_type if ev.punch_type != "unknown" else None,
+                lead_subtype=ev.lead_subtype if ev.lead_subtype not in ("none", "unknown") else None,
+            )
+        )
+    if all(all_event_conflicts):
+        # 没有一个绑定事件能解释台词里的拳种说法
+        first_conflicts = all_event_conflicts[0]
+        for conflict in first_conflicts:
+            code = "LEAD_SUBTYPE_MISMATCH" if "lead_subtype" in conflict else "PUNCH_TYPE_MISMATCH"
+            issues.append(
+                LintIssue(
+                    severity="error",
+                    code=code,
+                    location=location,
+                    message=f"与绑定事件 {bound_events[0].event_id} 冲突：{conflict}：「{text[:28]}」",
+                    suggestion="以感知事件或人工复核后的标签为准修正台词",
+                )
+            )
+
+    # 出现「左手直拳 / 前手直拳」要求至少有一个 jab_power 事件支撑
+    if ("jab_power" in cats or "left_straight" in cats) and not any(
+        ev.lead_subtype == "jab_power" or (ev.hand_role == "rear" and ev.punch_type == "straight")
+        for ev in bound_events
+    ):
+        issues.append(
+            LintIssue(
+                severity="error",
+                code="AMBIGUOUS_TERM",
+                location=location,
+                message=f"台词出现「前手直拳/重刺/左直」，但绑定事件无 jab_power 支撑：「{text[:28]}」",
+                suggestion="改用「轻刺/刺拳/伸臂顶架」或核验是否为带步重刺",
+            )
+        )
+
+    # 命中主张检查
+    landed_hits = [w for w in _OUTCOME_LANDED_WORDS if w in text]
+    if landed_hits and not any(ev.outcome == "landed" for ev in bound_events):
+        outcomes = [ev.outcome for ev in bound_events]
+        issues.append(
+            LintIssue(
+                severity="error",
+                code="OUTCOME_UNVERIFIED",
+                location=location,
+                message=(
+                    f"台词声称命中 {landed_hits}，但绑定事件 outcome={outcomes}（未确认 landed）："
+                    f"「{text[:28]}」"
+                ),
+                suggestion="改为「点在抱架上 / 伸手试探 / 发起进攻」，或人工核验确有命中后改为 landed",
+            )
+        )
+
+    # 低置信度子类提示
+    if cats & _SUBTYPE_TERM_CATS:
+        max_sub_conf = max(
+            (ev.confidence.get("lead_subtype", 1.0) for ev in bound_events),
+            default=1.0,
+        )
+        if max_sub_conf < 0.7 and not any(ev.human_verified for ev in bound_events):
+            issues.append(
+                LintIssue(
+                    severity="warning",
+                    code="LOW_CONFIDENCE_CLAIM",
+                    location=location,
+                    message=(
+                        f"台词使用了细分前手子类词，但绑定事件 lead_subtype 最高置信度仅 {max_sub_conf:.2f}（< 0.70）"
+                    ),
+                    suggestion="在 Studio 中人工复核该事件，或降级为「前手/刺拳」",
+                )
+            )
+
+    return issues
+
+
 def lint_analysis(
     analysis: RoundAnalysis,
     *,
     est_cps: float = 4.5,
     facts: RoundPhysicalFacts | None = None,
+    perception: RoundPerception | None = None,
 ) -> list[LintIssue]:
     """对 RoundAnalysis 执行全量 Pre-TTS 文本、教学、手性/拳重与静态对齐预检。"""
     issues: list[LintIssue] = []
@@ -352,8 +563,19 @@ def lint_analysis(
                         )
                     )
                 issues.extend(_lint_beat_physics(b, b_loc))
+                issues.extend(
+                    _lint_text_punch_terms(
+                        b.text,
+                        b_loc,
+                        hand_role=b.hand_role,
+                        punch_type=b.punch_type,
+                        lead_subtype=b.lead_subtype,
+                    )
+                )
                 if facts is not None:
                     issues.extend(_lint_beat_against_facts(b, b_loc, facts, enabled_idx, b_idx))
+                if perception is not None:
+                    issues.extend(_lint_beat_against_perception(b, b_loc, perception))
         else:
             issues.extend(_lint_text(m.narration, loc))
 

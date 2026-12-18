@@ -1,4 +1,4 @@
-"""受控拳击动作词典（``boxing-taxonomy@1``）、观察/复核契约与静态专业知识库。
+"""受控拳击动作词典（``boxing-taxonomy@2``）、观察/复核契约与静态专业知识库。
 
 对应设计文档 8.1 / 8.2 / 8.3 / 15.1 节：
 
@@ -22,13 +22,20 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-TAXONOMY_VERSION = "boxing-taxonomy@1"
+TAXONOMY_VERSION = "boxing-taxonomy@2"
 KNOWLEDGE_SCHEMA_VERSION = "learning-kb@1"
 
 # ---------------------------------------------------------------- 枚举（8.1）
 
 ActionCode = Literal[
     "jab",
+    # taxonomy@2：前手家族细分（jab 为父类，看不清子类时用 jab）
+    "jab_flick",
+    "jab_power",
+    "jab_double",
+    "lead_post",
+    "lead_paw",
+    "lead_feint",
     "cross",
     "lead_hook",
     "rear_hook",
@@ -78,8 +85,31 @@ VISIBILITY_LEVELS: frozenset[str] = frozenset(get_args(VisibilityLevel))
 
 #: 明确到具体拳种的动作码：遮挡/看不清时不得声称这类结论。
 CONCRETE_PUNCH_CODES: frozenset[str] = frozenset(
-    {"jab", "cross", "lead_hook", "rear_hook", "lead_uppercut", "rear_uppercut"}
+    {
+        "jab",
+        "jab_flick",
+        "jab_power",
+        "jab_double",
+        "cross",
+        "lead_hook",
+        "rear_hook",
+        "lead_uppercut",
+        "rear_uppercut",
+    }
 )
+
+#: 前手非拳动作（伸臂顶架 / 拍挡 / 虚晃）：同样是具体结论，看不清时不得断言；且绝不能叫「刺拳」。
+LEAD_NON_PUNCH_CODES: frozenset[str] = frozenset({"lead_post", "lead_paw", "lead_feint"})
+
+#: 前手家族子类 → 父类
+ACTION_PARENT: dict[str, str] = {
+    "jab_flick": "jab",
+    "jab_power": "jab",
+    "jab_double": "jab",
+    "lead_post": "jab",
+    "lead_paw": "jab",
+    "lead_feint": "jab",
+}
 
 #: 允许「看不清」的动作码：仅描述可观察的运动趋势或干脆 abstain。
 SAFE_WHEN_OCCLUDED_CODES: frozenset[str] = frozenset(
@@ -181,7 +211,7 @@ class ObservedFact(_StrictModel):
         if (
             self.visibility in ("poor", "unknown")
             and self.certainty == "supported"
-            and self.action in CONCRETE_PUNCH_CODES
+            and (self.action in CONCRETE_PUNCH_CODES or self.action in LEAD_NON_PUNCH_CODES)
         ):
             raise ValueError(
                 f"反幻觉规则：visibility={self.visibility!r} 时不得以 certainty='supported' "

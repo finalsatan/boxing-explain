@@ -69,6 +69,7 @@ from .schemas import (
     Round,
     RoundAnalysis,
     RoundOverview,
+    RoundPerception,
     ZoomSpec,
 )
 from .verify import detect_scene_cuts
@@ -198,7 +199,7 @@ _P01_SYSTEM = """你是体育视频观察助手。输入为按原始时间排序
 只输出符合 JSON Schema 的单个 JSON 对象。"""
 
 _P02_SYSTEM = """根据全景/局部帧和源时间表描述实际可见的动作顺序。
-只使用给定术语枚举（boxing-taxonomy@1）；不能确定拳种时用 punch_unspecified。
+只使用给定术语枚举（boxing-taxonomy@2）；不能确定拳种时用 punch_unspecified。
 actor 只能使用本镜头标记（boxer_A / boxer_B / referee / unknown），不能从屏幕左右推断前后手。
 判定出拳左右手前，必须先确认该拳手此刻胸口朝镜头还是后背朝镜头（胸背翻转会镜像反转画面近远侧与解剖左右手），再确认哪只拳套留守下巴护颌未动，绝不顺着“左刺接右直”套路脑补换手。
 每个事实必须附本次输入里真实存在的 F 别名和源时间区间（毫秒）。
@@ -238,6 +239,12 @@ _P04_NARRATIVE_SYSTEM = """你是沉稳风趣的拳击老教练（像老朋友�
 
 _ACTION_ZH: dict[str, str] = {
     "jab": "刺拳",
+    "jab_flick": "前手轻刺",
+    "jab_power": "前手重刺（前手直拳）",
+    "jab_double": "前手双刺",
+    "lead_post": "伸臂顶架（非拳）",
+    "lead_paw": "前手拍挡量距",
+    "lead_feint": "前手虚招",
     "cross": "后手直拳",
     "lead_hook": "前手摆拳",
     "rear_hook": "后手摆拳",
@@ -274,6 +281,89 @@ _CATEGORY_BY_TOPIC: dict[str, Category] = {
     "clinch": "clinch",
     "body_work": "body_work",
 }
+
+
+def format_perception_events_table(
+    perception: "RoundPerception | None",
+    start_ms: int,
+    end_ms: int,
+) -> str:
+    """将窗口内感知层检测到的确定性出拳事件格式化为提示词表，供 P02/P03/P04 严格对齐。"""
+
+    if perception is None:
+        return ""
+    evs = perception.events_in_window(start_ms, end_ms)
+    if not evs:
+        return ""
+    lines = [
+        "【感知层实测出拳事件表（由原帧 Halpe-26 骨骼 + 站架自动解算；VLM 只能补充情境，不得改写已确认拳种；有异议标 contradicted）】"
+    ]
+    for e in evs:
+        name = perception.boxer_names.get(e.actor, e.actor)
+        conf_p = e.confidence.get("punch_type", 0.0)
+        conf_s = e.confidence.get("lead_subtype", 0.0)
+        lines.append(
+            f"- {e.event_id} | {e.onset_ms}..{e.peak_ms}..{e.end_ms}ms | {e.actor}({name}) | "
+            f"hand={e.hand_side}({e.hand_role}) | type={e.punch_type} | subtype={e.lead_subtype} | "
+            f"target={e.target} | outcome={e.outcome} | dwell={e.extension_dwell_ms}ms | "
+            f"vis={e.visibility} | conf=(type:{conf_p:.2f},sub:{conf_s:.2f}) | verified={e.human_verified}"
+        )
+    defs = [
+        d for d in perception.defense_events
+        if d.end_ms >= start_ms and d.start_ms <= end_ms
+    ]
+    if defs:
+        lines.append("【感知层防守/抱架/受击后仰事件】")
+        for d in defs:
+            name = perception.boxer_names.get(d.actor, d.actor)
+            lines.append(
+                f"- {d.event_id} | {d.peak_ms}ms | {d.actor}({name}) | {d.kind}({d.hand_role}) | {d.description}"
+            )
+    if perception.habit_patterns:
+        lines.append("【全回合跨事件习惯与漏洞统计】")
+        for h in perception.habit_patterns:
+            lines.append(f"- {h.pattern_id} ({h.kind}): {h.summary}")
+    return "\n".join(lines)
+
+
+def bind_perception_to_beats(
+    analysis: RoundAnalysis,
+    perception: "RoundPerception | None",
+    *,
+    pad_ms: int = 120,
+) -> RoundAnalysis:
+    """将感知层 PunchEvent 自动绑定到每个分拍的 event_ids / hand_role / punch_type / lead_subtype。"""
+
+    if perception is None or not perception.events:
+        return analysis
+    for m in analysis.moments:
+        for b in m.beats:
+            s_ms = int(round(b.start * 1000)) - pad_ms
+            e_ms = int(round((b.end if b.end is not None else b.start) * 1000)) + pad_ms
+            matched = [
+                ev
+                for ev in perception.events
+                if s_ms <= ev.peak_ms <= e_ms and ev.visibility != "poor"
+            ]
+            if not matched:
+                continue
+            b.event_ids = [ev.event_id for ev in matched]
+            # 取置信度最高的清晰事件作为本拍主标签
+            primary = max(
+                matched,
+                key=lambda ev: (
+                    1 if ev.human_verified else 0,
+                    ev.confidence.get("lead_subtype", 0.0) + ev.confidence.get("punch_type", 0.0),
+                ),
+            )
+            b.hand_role = primary.hand_role
+            b.punch_type = primary.punch_type
+            b.lead_subtype = primary.lead_subtype
+            if b.hand in (None, "unknown") and primary.visibility == "clear":
+                b.hand = primary.hand_side
+                if primary.human_verified:
+                    b.hand_verified = True
+    return analysis
 
 
 def _fmt_ms(ms: int) -> str:
@@ -1192,6 +1282,7 @@ def _inspect_candidate(
     round_end_ms: int,
     time_offset: float,
     max_reobserve: int,
+    perception: RoundPerception | None = None,
     log: Callable[[str], None],
 ) -> _CandidateWork:
     """P02：8 fps 精细观察 + 受控自适应复看（最多 `max_reobserve` 次）。"""
@@ -1218,6 +1309,7 @@ def _inspect_candidate(
     work.manifest = initial_manifest
     work.start_ms, work.end_ms = insp_start, insp_end
     work.frame_refs = initial_refs
+    perc_note = format_perception_events_table(perception, insp_start, insp_end)
     work.observation = _ask_observation(
         work=work,
         images=work.images,
@@ -1227,6 +1319,7 @@ def _inspect_candidate(
         vision_model=vision_model,
         fighters=fighters,
         tag="a1",
+        extra_note=perc_note,
     )
     work.validation_errors = validate_observation_against_manifest(
         work.observation, insp_start, insp_end, work.alias_to_ms
@@ -1852,8 +1945,18 @@ def _analyze_round_agentic(
     enable_ruler_annotations: bool,
     verify_chirality_flip: bool,
     budget: BudgetLedger | None,
+    perception: RoundPerception | None = None,
     log: Callable[[str], None],
 ) -> RoundAnalysis:
+    out_analysis_path = Path(out_analysis_path)
+    if perception is None:
+        auto_perc = out_analysis_path.parent / "perception.json"
+        if auto_perc.is_file():
+            try:
+                perception = RoundPerception.model_validate_json(auto_perc.read_text(encoding="utf-8"))
+                log(f"  [P00] 已自动加载感知层事件表：{auto_perc}（{len(perception.events)} 拳）")
+            except Exception:  # noqa: BLE001
+                perception = None
     fighters = _enrich_fighters_with_stance(fighters, context_path)
     round_cache_dir = Path(round_cache_dir)
     manifests_dir = round_cache_dir / "manifests"
@@ -1909,6 +2012,7 @@ def _analyze_round_agentic(
         max_clips=min(8, max(max_clips * 2, 4)),
         suppress_iou=0.3,
         temporal_spread_ms=35_000,
+        perception=perception,
     )
     log(f"  [P01] {window_count} 个窗口 → {len(drafts)} 草稿 → {len(merged)} 合并 → {len(screened)} 初筛候选")
 
@@ -1929,6 +2033,7 @@ def _analyze_round_agentic(
                 round_end_ms=round_end_ms,
                 time_offset=time_offset,
                 max_reobserve=max_reobserve,
+                perception=perception,
                 log=log,
             )
         except BudgetExceededError as exc:
@@ -1969,6 +2074,7 @@ def _analyze_round_agentic(
         suppress_iou=0.3,
         signals=signals,
         temporal_spread_ms=35_000,
+        perception=perception,
     )
     by_id = {work.candidate.candidate_id: work for work in works}
     final_works = [by_id[sc.candidate_id] for sc in final_selection if sc.candidate_id in by_id]
@@ -2138,7 +2244,7 @@ def _analyze_round_agentic(
         moments=moments,
         commentary=script.commentary,
     )
-    out_analysis_path = Path(out_analysis_path)
+    analysis = bind_perception_to_beats(analysis, perception)
     out_analysis_path.parent.mkdir(parents=True, exist_ok=True)
     out_analysis_path.write_text(analysis.model_dump_json(indent=2), encoding="utf-8")
 
@@ -2199,6 +2305,7 @@ def analyze_round(
     enable_ruler_annotations: bool = True,
     verify_chirality_flip: bool = False,
     budget: BudgetLedger | None = None,
+    perception: RoundPerception | None = None,
 ) -> RoundAnalysis | Path:
     """执行单回合分析；`agentic=True` 走受控证据驱动五步流水线（默认）。"""
     if prepare_only:
@@ -2252,5 +2359,6 @@ def analyze_round(
         enable_ruler_annotations=enable_ruler_annotations,
         verify_chirality_flip=verify_chirality_flip,
         budget=budget,
+        perception=perception,
         log=log,
     )

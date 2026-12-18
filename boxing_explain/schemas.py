@@ -17,6 +17,14 @@ class Fighter(BaseModel):
         default="unknown",
         description="架势：orthodox=右势(左前右后)/southpaw=左势(右前左后)/switch=左右切换/unknown=未知",
     )
+    trunk_color: Optional[str] = Field(
+        default=None,
+        description="结构化短裤主色（如 white / black / blue / red / pink），供感知层 HSV 外观身份绑定",
+    )
+    glove_color: Optional[str] = Field(
+        default=None,
+        description="结构化拳套主色（如 red / white / burgundy / black / blue）",
+    )
 
 
 class TimelineSpan(BaseModel):
@@ -203,6 +211,24 @@ class MomentBeat(BaseModel):
         default=None,
         description="是否已完成逐帧手性核验；为 False 时禁止台词出现明确左右/前后手词",
     )
+    event_ids: list[str] = Field(
+        default_factory=list,
+        description="本拍绑定的感知层 PunchEvent.event_id 列表（taxonomy@2 证据门禁）",
+    )
+    hand_role: Optional[Literal["lead", "rear", "unknown"]] = Field(
+        default=None,
+        description="由站架+手别推出的前手/后手角色（由感知层自动填充）",
+    )
+    punch_type: Optional[Literal["straight", "hook", "uppercut", "overhand", "unknown"]] = Field(
+        default=None,
+        description="拳型分类（由感知层自动填充）",
+    )
+    lead_subtype: Optional[
+        Literal["jab_flick", "jab_power", "jab_double", "post", "paw", "feint", "none", "unknown"]
+    ] = Field(
+        default=None,
+        description="前手直线家族子类（轻刺/重刺·前手直拳/双刺/伸臂顶架/拍挡/虚晃）",
+    )
 
 
 class Moment(BaseModel):
@@ -277,6 +303,24 @@ class RoundAnalysis(BaseModel):
         default="classic",
         description="classic=带角标/横幅/片尾卡教学风；clean=对标实战拉片风（零角标、无转场黑场、紧凑描边字幕、硬切直连）",
     )
+    pre_round_start: Optional[float] = Field(
+        default=None,
+        description="可选赛前画面起点秒数（< start），用于在铃响前铺垫背景介绍与档案卡，不影响正式回合统计与感知窗口",
+    )
+    source_audio_mode: Literal["duck", "mute"] = Field(
+        default="duck",
+        description="原视频音轨模式：duck=保留原声并在解说时压低；mute=完全静音原视频底噪，仅保留中文解说与转场音效",
+    )
+    transition_style: Literal["none", "fade_whoosh", "stinger"] = Field(
+        default="none",
+        description="正常解说与回放精讲之间的转场样式：none=沿用默认；fade_whoosh=柔暗淡入淡出+轻过渡音；stinger=0.45s 广播级过渡提示卡+轻音效",
+    )
+
+    def effective_live_start(self) -> float:
+        """返回完整回合首段原速画面的实际起点（若配置了合法赛前起点则从赛前画面起播）。"""
+        if self.pre_round_start is not None and 0.0 <= self.pre_round_start < self.start:
+            return float(self.pre_round_start)
+        return float(self.start)
 
 
 # ---------- 运动学与声学物理事实提取结果 ----------
@@ -335,6 +379,121 @@ class RoundPhysicalFacts(BaseModel):
                     if b.beat_index == beat_index:
                         return b
         return None
+
+
+# ---------- 感知层结构化输出（v2：追踪 → 姿态 → 站架 → 出拳事件） ----------
+
+class StanceSpan(BaseModel):
+    """选手站架时间段（用于把解剖学左/右手映射为前手/后手，支持换架检测）。"""
+
+    actor: Literal["boxer_A", "boxer_B"]
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(ge=0)
+    stance: Literal["orthodox", "southpaw", "unknown"]
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class PunchEvent(BaseModel):
+    """单个检测到的出拳或前手控距事件（感知层核心事实单元）。"""
+
+    event_id: str = Field(description="回合内唯一编号，如 R01-E0012")
+    actor: Literal["boxer_A", "boxer_B"]
+    hand_side: Literal["left", "right"]
+    hand_role: Literal["lead", "rear", "unknown"] = "unknown"
+    punch_type: Literal["straight", "hook", "uppercut", "overhand", "unknown"] = "unknown"
+    lead_subtype: Literal[
+        "jab_flick", "jab_power", "jab_double", "post", "paw", "feint", "none", "unknown"
+    ] = "none"
+    target: Literal["head", "body", "guard", "unknown"] = "unknown"
+    outcome: Literal["landed", "blocked", "missed", "unknown"] = "unknown"
+    onset_ms: int = Field(ge=0)
+    peak_ms: int = Field(ge=0)
+    end_ms: int = Field(ge=0)
+    extension_dwell_ms: int = Field(default=0, ge=0)
+    features: dict[str, float] = Field(
+        default_factory=dict,
+        description="可解释运动学/声学特征（ext_ratio, elbow_angle_deg, shoulder_turn_deg 等）",
+    )
+    confidence: dict[str, float] = Field(
+        default_factory=dict,
+        description="各维度独立置信度（actor, hand_role, punch_type, lead_subtype, outcome）",
+    )
+    visibility: Literal["clear", "partial", "poor"] = "partial"
+    source: Literal["rule", "model", "fused", "human"] = "rule"
+    human_verified: bool = False
+    notes: str = ""
+
+
+class DefenseEvent(BaseModel):
+    """P1 防守、抱架状态变化与受击头部后仰事件（与 PunchEvent 互补，对齐老教练拆解维度）。"""
+
+    event_id: str = Field(description="回合内唯一编号，如 R01-D0005")
+    actor: Literal["boxer_A", "boxer_B"]
+    kind: Literal["guard_drop", "slip", "duck", "shoulder_roll", "head_snap", "retract_low"]
+    hand_role: Literal["lead", "rear", "both", "none", "unknown"] = "none"
+    start_ms: int = Field(ge=0)
+    peak_ms: int = Field(ge=0)
+    end_ms: int = Field(ge=0)
+    severity: float = Field(default=0.0, ge=0.0, description="归一化幅度（躯干尺度或角度）")
+    confidence: float = Field(default=0.7, ge=0.0, le=1.0)
+    related_punch_id: Optional[str] = None
+    description: str = ""
+
+
+class HabitPattern(BaseModel):
+    """P2 跨时间段重复出现的技战术习惯与漏洞聚合（如「上步掉后手抱架吃刺拳」）。"""
+
+    pattern_id: str
+    actor: Literal["boxer_A", "boxer_B"]
+    kind: Literal[
+        "rear_guard_drop_on_advance",
+        "jab_retract_to_waist",
+        "stepping_vs_stationary_jab",
+        "low_guard_fatigue",
+    ]
+    count: int = Field(ge=0)
+    punished_count: int = Field(default=0, ge=0, description="伴随 0.8s 内受击/头部后仰的次数")
+    evidence_event_ids: list[str] = Field(default_factory=list)
+    summary: str = ""
+
+
+class RoundPerception(BaseModel):
+    """单回合确定性感知层产物（轻量 JSON 落盘于 fights/<slug>/rounds/round_XX/perception.json）。"""
+
+    schema_version: str = "perception@1"
+    round_number: int = 1
+    fps: float = 25.0
+    start_ms: int = 0
+    end_ms: int = 0
+    source_sha256: str = ""
+    boxer_names: dict[str, str] = Field(
+        default_factory=dict,
+        description="{'boxer_A': '...', 'boxer_B': '...'} 映射",
+    )
+    models: dict[str, str] = Field(
+        default_factory=dict,
+        description="使用的感知模型与版本，如 {'pose': 'rtmpose-halpe26', 'action': 'rule@1'}",
+    )
+    stance_timeline: list[StanceSpan] = Field(default_factory=list)
+    events: list[PunchEvent] = Field(default_factory=list)
+    defense_events: list[DefenseEvent] = Field(default_factory=list)
+    habit_patterns: list[HabitPattern] = Field(default_factory=list)
+    frozen_frame_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
+    cache_tracks_path: str = ""
+    cache_poses_path: str = ""
+
+    def event_by_id(self, event_id: str) -> PunchEvent | None:
+        for ev in self.events:
+            if ev.event_id == event_id:
+                return ev
+        return None
+
+    def events_in_window(self, start_ms: int, end_ms: int) -> list[PunchEvent]:
+        return [
+            ev
+            for ev in self.events
+            if ev.end_ms >= start_ms and ev.onset_ms <= end_ms
+        ]
 
 
 class RoundWrapUp(BaseModel):

@@ -10,7 +10,9 @@
   - `media.py`：`ffmpeg` 真实源 PTS 抽帧、网格图拼接、音频能量曲线与 macOS/Linux 中文字体探测
   - `evidence.py`：源时间轴有理数探测、SHA-256 不可变 `EvidenceManifest`（`F001..` 短别名、局部裁剪）与 `EditMap` 双向时间映射
   - `vision_adapter.py`：统一 `VisionModel` 适配层（Claude / Gemini REST / Qwen3-VL OpenAI 兼容 / `FakeVisionModel`）、SHA-256 缓存与 `BudgetLedger`
-  - `knowledge.py` + `knowledge/boxing_terms.json`：`boxing-taxonomy@1` 受控动作词典、反幻觉领域校验器与静态专业术语库
+  - `knowledge.py` + `knowledge/boxing_terms.json` + `punch_terms.py`：`boxing-taxonomy@2` 受控动作词典（含轻刺/重刺·前手直拳/双刺/伸臂顶架/拍挡/虚晃子类）、反幻觉领域校验器、中文术语规范与静态专业术语库
+  - `perception/`：确定性感知层（M1 短裤配色追踪绑定 `tracking.py` → M2 Halpe-26 姿态与背身纠错 `pose.py` → M3 站架解算 `stance.py` → M4 生物力学出拳检测 `punch_spotter.py` → M5 轻量时空骨架分类器与保守融合 `action_model.py` → M6 三路命中判定 `contact.py` → 纯 Pillow 骨骼轨迹叠加渲染 `overlay.py`）
+  - `eval_v2.py`（配合 `eval/datasets/v2/`）：逐事件拳击动作识别评测集与量化指标（事件 P/R/F1、执行人/前后手准确率、拳型 Macro-F1、前手子类混淆矩阵）
   - `discovery.py`：覆盖优先滑窗生成、Temporal IoU 候选合并、dHash 重放标记与五维多样性排序
   - `analyze.py`：受控证据驱动五步分析（P01 滑窗发现 → P02 观察+自适应复看 → P03 独立复核/弃权 → P04 绑定事实与知识写稿）
   - `fact_extractor.py` + `linter.py` + `planner.py` + `verify.py`：纯离线运动学/声学物理量提取、Pre-TTS 强门禁预检、配音时间轴预求解与成片审计
@@ -33,6 +35,11 @@
   ```bash
   uv run --offline --no-project --python 3.12 --with pytest --with pydantic --with pillow --with numpy python -m pytest -v
   ```
+- **感知层姿态推理（Python 3.12 + rtmlib / ONNX Runtime）**：
+  ```bash
+  uv run --offline --no-project --python 3.12 --with rtmlib --with onnxruntime --with opencv-python-headless --with pydantic --with pillow --with numpy python -m boxing_explain.cli perceive <slug> --rounds 1
+  ```
+  注意：首次运行 `rtmlib` 会下载 YOLOX-m + RTMPose Halpe-26 ONNX 权重至 `~/.cache/rtmlib/hub/checkpoints/`，缓存完成后可全程 `--offline` 运行；且 `poses.npz` 缓存落盘于 `cache/<slug>/round_XX/perception/`，后续重调规则/模型融合与训练无需重跑姿态推理。
 - **本地 Qwen3-TTS 推理（Python 3.13 + Metal GPU）**：
   ```bash
   uv run --offline --no-project --python 3.13 --with mlx-audio --with pydantic --with pillow --with numpy python ...

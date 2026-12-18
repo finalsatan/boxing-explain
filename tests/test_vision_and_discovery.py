@@ -124,7 +124,7 @@ def _observation(**overrides) -> ObservationResult:
 
 
 def test_taxonomy_version_and_action_vocabulary() -> None:
-    assert TAXONOMY_VERSION == "boxing-taxonomy@1"
+    assert TAXONOMY_VERSION == "boxing-taxonomy@2"
     with pytest.raises(ValidationError):
         ObservedFact(**_fact(action="superman_punch"))
     with pytest.raises(ValidationError):  # extra="forbid"
@@ -233,7 +233,7 @@ def test_observation_antihallucination_rule() -> None:
 
 def test_knowledge_entries_load_and_cover_core_techniques() -> None:
     entries = load_knowledge_entries()
-    assert 14 <= len(entries) <= 18
+    assert 14 <= len(entries) <= 24
     assert all(entry.reviewed for entry in entries)
     ids = [entry.knowledge_id for entry in entries]
     assert len(ids) == len(set(ids))

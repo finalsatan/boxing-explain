@@ -1,16 +1,16 @@
 {
   "schema_version": "learning-kb@1",
-  "taxonomy_version": "boxing-taxonomy@1",
+  "taxonomy_version": "boxing-taxonomy@2",
   "note": "P0 静态词典：仅收录经人工审阅的高频拳击核心技术观察点，理论条目只解释概念，不用于断定某动作确实发生。字段与 boxing_explain/knowledge.py::KnowledgeEntry 严格一致。",
   "entries": [
     {
       "knowledge_id": "kb-jab-001",
       "term_zh": "刺拳",
       "term_en": "Jab",
-      "action_codes": ["jab"],
+      "action_codes": ["jab", "jab_flick"],
       "topic_tags": ["punch", "distance", "feint"],
-      "aliases": ["刺拳", "jab", "前手直拳", "试探拳", "探拳"],
-      "definition": "前手直线出击，从防护位出发、靠前脚与转髋轻微前送把手臂弹出去，打的是最短路径与最快回收。刺拳首先是测距与干扰工具，其次才是得分手段。",
+      "aliases": ["刺拳", "jab", "轻刺", "点刺", "试探拳", "探拳"],
+      "definition": "前手直线出击，从防护位出发、靠前脚与转髋轻微前送把手臂弹出去，打的是最短路径与最快回收。刺拳首先是测距与干扰工具，其次才是得分手段。注意：伸直停住不收的是伸臂顶架（post），不是刺拳。",
       "amateur_mistake": "常见通病是把刺拳打成伸臂够人：肩膀没送、手臂先伸直，回收时手掉到胸口以下，结果既没测到距离，又把自己的护脸位让开。",
       "drill_tip": "口诀「肩送一寸、回手贴脸」：对着沙包只打单发刺拳，每拳要求出手前手不动、出手后立刻回到眉骨高度，节奏用「哒—停—哒」而不是连发猛戳。",
       "reviewed": true
@@ -193,6 +193,54 @@
       "definition": "把自己稳定保持在「自己的拳能打到、对手的拳打不到或少打」的那个区间，并通过前进、后撤、侧移持续维护它。距离控制是步法与节奏问题，不是出拳数量问题。",
       "amateur_mistake": "业余常把距离控制做成「一味后退」或「一味猛冲」：后退到自己拳也打不到、被顶到绳边；猛冲则进入对手合适的近身距离，自己的长拳失效。",
       "drill_tip": "口诀「一步内一臂外」：用地面标尺练，先前脚踩进自己一臂距离出拳，再立刻退回对手一臂之外；全程脚不交叉、出手与撤步同步。",
+      "reviewed": true
+    },
+    {
+      "knowledge_id": "kb-power-jab-001",
+      "term_zh": "重刺拳（前手直拳）",
+      "term_en": "Power Jab / Stepping Jab",
+      "action_codes": ["jab_power"],
+      "topic_tags": ["punch", "distance", "combination"],
+      "aliases": ["重刺", "前手直拳", "带步刺拳", "power jab", "重刺拳"],
+      "definition": "前手在出拳同时伴随前脚主动垫步、重心前移与小幅送肩，发力和穿透力显著高于轻点刺，用来打断对手推进、撬开高抱架或为后手重拳开路。",
+      "amateur_mistake": "常见错误是把重刺打成「整个人扑过去」：前脚跨太大、头探过前膝，打完重心收不回来，很容易撞进对手迎击。",
+      "drill_tip": "口诀「脚落拳到、重心不越前膝」：对着重沙包练带步重刺，听到前脚落地声与拳面击中声合二为一，打完立刻恢复双脚平衡。",
+      "reviewed": true
+    },
+    {
+      "knowledge_id": "kb-jab-distance-001",
+      "term_zh": "刺拳控距",
+      "term_en": "Jab Range Control",
+      "action_codes": ["jab", "jab_flick", "jab_double"],
+      "topic_tags": ["distance", "punch", "ring_control"],
+      "aliases": ["刺拳控距", "前手控距", "jab distance control", "刺拳测距"],
+      "definition": "利用前手刺拳（轻刺、双刺）高频量距、干扰视线与打断对手启动。因为几乎不转移重心，即使打空或打在拳套上，也能迅速收回防守或撤步，代价极小，是建立节奏和安全距离的首选手段。",
+      "amateur_mistake": "把刺拳控距打成每下都全力猛戳，结果手臂发僵、回收变慢，既丧失了低风险优势，又容易被对手抓时机摇闪进内围。",
+      "drill_tip": "口诀「轻、快、直、立刻回」：用轻点刺和双刺交替测距，要求打完两拍内脚步能自由后撤或侧移，不把身体重量压死在前拳上。",
+      "reviewed": true
+    },
+    {
+      "knowledge_id": "kb-cross-distance-001",
+      "term_zh": "后手直拳控距",
+      "term_en": "Cross Range Control",
+      "action_codes": ["cross"],
+      "topic_tags": ["distance", "punch", "counter"],
+      "aliases": ["直拳控距", "后手直拳控距", "cross distance control", "后手迎击控距"],
+      "definition": "用后手直拳惩罚直线冲进来的对手或直接把人逼退。它需要蹬地转胯送肩，威慑力远大于刺拳，但重心转移幅度大、回收更慢，一旦打空会暴露明显空当，因此多在前手铺垫或抓对手进身窗口时使用。",
+      "amateur_mistake": "没有前手铺垫就直接干抡后手直拳控距，或者把刺拳控距和后手直拳控距混为一谈，导致出拳被轻易看穿并吃迎击。",
+      "drill_tip": "口诀「前手量尺、后手立威」：先用刺拳确认对手进身路线，只在对手踏进射程时用蹬转后手直拳拦截，打完立刻收手提肩护颌。",
+      "reviewed": true
+    },
+    {
+      "knowledge_id": "kb-lead-post-001",
+      "term_zh": "伸臂顶架与前手卡位",
+      "term_en": "Lead Arm Post / Stiff Arm",
+      "action_codes": ["lead_post", "lead_paw"],
+      "topic_tags": ["distance", "defense", "ring_control"],
+      "aliases": ["伸臂顶架", "前手卡位", "长臂定距", "顶架", "post", "stiff arm", "前手拍挡"],
+      "definition": "前手臂伸直后停留在对手拳套、额头或肩胸前不急着收回，用机械长度卡住对手的前进路线并遮挡视线。注意：伸臂顶架本质是控距与阻断手段，不是出拳命中，绝不能混称为「刺拳」或「重拳」。",
+      "amateur_mistake": "伸臂顶架时手肘锁死但另一只后手也跟着放下，或者被对手拍开前手后没有跟进后手或撤步，反而被绕过手臂打反击。",
+      "drill_tip": "口诀「前手卡门、后手护颌、脚随距离动」：对练时前手轻搭对方拳套卡位不超过半秒，随时准备接后手直拳或后撤脱身。",
       "reviewed": true
     }
   ]

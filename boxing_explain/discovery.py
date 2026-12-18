@@ -22,6 +22,7 @@ from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .knowledge import CandidateDraft, PotentialLevel, TopicTag, VisibilityLevel
+from .schemas import RoundPerception
 
 __all__ = [
     "CandidateSignals",
@@ -478,6 +479,33 @@ def _is_eligible(
     return True
 
 
+def _perception_teaching_bonus(
+    candidate: MergedCandidate,
+    perception: RoundPerception | None,
+) -> float:
+    """利用确定性感知层事件密度与前手子类多样性微调教学价值分（最多 +0.18）。"""
+
+    if perception is None:
+        return 0.0
+    evs = perception.events_in_window(candidate.start_ms, candidate.end_ms)
+    clear_evs = [e for e in evs if e.visibility != "poor"]
+    if not clear_evs:
+        return 0.0
+    subtypes = {e.lead_subtype for e in clear_evs if e.lead_subtype not in ("none", "unknown")}
+    types = {e.punch_type for e in clear_evs if e.punch_type != "unknown"}
+    actors = {e.actor for e in clear_evs}
+    bonus = min(0.06, 0.02 * len(clear_evs))
+    if len(subtypes) >= 2:
+        bonus += 0.06
+    elif "post" in subtypes or "jab_power" in subtypes:
+        bonus += 0.03
+    if len(types) >= 2:
+        bonus += 0.03
+    if len(actors) >= 2:
+        bonus += 0.03
+    return min(0.18, bonus)
+
+
 def rank_and_select_candidates(
     candidates: Sequence[MergedCandidate],
     *,
@@ -486,6 +514,7 @@ def rank_and_select_candidates(
     weights: Mapping[str, float] | None = None,
     signals: Mapping[str, CandidateSignals] | None = None,
     temporal_spread_ms: int = 0,
+    perception: RoundPerception | None = None,
 ) -> list[ScoredCandidate]:
     """五维评分 + 贪心多样性选择。
 
@@ -542,7 +571,7 @@ def rank_and_select_candidates(
             evidence_coverage = _evidence_coverage(signal)
             teaching_value = _normalize_rubric(
                 signal.teaching_value if signal is not None else None,
-                default=_auto_teaching_value(candidate),
+                default=min(1.0, _auto_teaching_value(candidate) + _perception_teaching_bonus(candidate, perception)),
             )
             completeness = _normalize_rubric(
                 signal.completeness if signal is not None else None,
