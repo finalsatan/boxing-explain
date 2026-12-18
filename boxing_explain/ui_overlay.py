@@ -438,6 +438,7 @@ def _render_vertical_hud_png(
     teaching_point: str = "",
     vertical_title: str = "",
     vertical_subtitle: str = "",
+    box_bottom: int = V_BOX_Y + V_BOX_H,
 ) -> Path:
     img = Image.new("RGBA", (VW, VH), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -509,7 +510,7 @@ def _render_vertical_hud_png(
         box_w = min(VW - 64, tag_w + pt_w + 60)
         box_h = 66
         bx = (VW - box_w) // 2
-        by = 1185 + (70 - box_h) // 2
+        by = (box_bottom + 17) + (70 - box_h) // 2
         draw.rounded_rectangle(
             (bx, by, bx + box_w, by + box_h),
             radius=14,
@@ -539,7 +540,14 @@ def _render_vertical_hud_png(
     return out
 
 
-def _render_subtitle_png(out: Path, text: str, layout: str = "landscape", *, clean: bool = False) -> Path:
+def _render_subtitle_png(
+    out: Path,
+    text: str,
+    layout: str = "landscape",
+    *,
+    clean: bool = False,
+    box_bottom: int = V_BOX_Y + V_BOX_H,
+) -> Path:
     if layout == "vertical":
         img = Image.new("RGBA", (VW, VH), (0, 0, 0, 0))
         draw = ImageDraw.Draw(img)
@@ -555,7 +563,8 @@ def _render_subtitle_png(out: Path, text: str, layout: str = "landscape", *, cle
         line_hs = [b[3] - b[1] for b in boxes]
         gap = 18 if len(lines) > 1 else 0
         total_h = sum(line_hs) + gap
-        cur_y = 1300 + max(0, (220 - total_h) // 2)
+        sub_base_y = max(1300, box_bottom + 56)
+        cur_y = sub_base_y + max(0, (220 - total_h) // 2)
         for ln, bb, lh in zip(lines, boxes, line_hs):
             tw = bb[2] - bb[0]
             tx = (VW - tw) // 2 - bb[0]
@@ -575,7 +584,7 @@ def _render_subtitle_png(out: Path, text: str, layout: str = "landscape", *, cle
         bb = draw.textbbox((0, 0), text, font=font, stroke_width=sw)
         tw, th = bb[2] - bb[0], bb[3] - bb[1]
         tx = (W - tw) // 2 - bb[0]
-        ty = H - th - _s(36) - bb[1]
+        ty = H - th - _s(62) - bb[1]
         draw.text((tx + 2, ty + 2), text, font=font, fill=(0, 0, 0, 185), stroke_width=sw, stroke_fill=(0, 0, 0, 185))
         draw.text((tx, ty), text, font=font, fill=(255, 255, 255, 255), stroke_width=sw, stroke_fill=(0, 0, 0, 255))
         img.save(out)
@@ -896,4 +905,121 @@ def render_stat_card_png(
         )
 
     img.save(out_path)
+    return out_path
+
+
+def render_transition_stinger_png(
+    out_path: Path,
+    *,
+    kind: str,
+    badge_text: str,
+    title_text: str = "",
+    subtitle_text: str = "",
+    layout: str = "landscape",
+    bg_frame: Path | None = None,
+) -> Path:
+    """绘制正常解说 ↔ 慢放精讲的广播级短转场卡片（纯 Pillow，支持横/竖屏）。"""
+    tw, th = (VW, VH) if layout == "vertical" else (W, H)
+    if bg_frame is not None and bg_frame.exists():
+        bg = Image.open(bg_frame).convert("RGB")
+        # 等比铺满后柔和模糊压暗
+        scale = max(tw / max(1, bg.width), th / max(1, bg.height))
+        rw, rh = max(tw, int(round(bg.width * scale))), max(th, int(round(bg.height * scale)))
+        bg = bg.resize((rw, rh), Image.Resampling.LANCZOS)
+        ox, oy = (rw - tw) // 2, (rh - th) // 2
+        bg = bg.crop((ox, oy, ox + tw, oy + th)).filter(ImageFilter.GaussianBlur(radius=18))
+        base = bg.convert("RGBA")
+        veil = Image.new("RGBA", (tw, th), (10, 14, 22, 206))
+        base = Image.alpha_composite(base, veil)
+    else:
+        base = Image.new("RGBA", (tw, th), (12, 16, 24, 255))
+
+    overlay = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    is_in = kind == "to_breakdown"
+    accent = (224, 58, 66, 245) if is_in else (28, 164, 146, 245)
+    accent_soft = (224, 58, 66, 46) if is_in else (28, 164, 146, 46)
+    gold = (248, 196, 48, 245)
+
+    # 广播级斜向动感切线光带（克制低饱和）
+    band_w = int(tw * 0.24)
+    skew = int(th * 0.18)
+    cx_band = int(tw * (0.28 if is_in else 0.72))
+    draw.polygon(
+        [
+            (cx_band - band_w // 2, 0),
+            (cx_band + band_w // 2, 0),
+            (cx_band + band_w // 2 - skew, th),
+            (cx_band - band_w // 2 - skew, th),
+        ],
+        fill=accent_soft,
+    )
+    draw.line(
+        [(cx_band - band_w // 2, 0), (cx_band - band_w // 2 - skew, th)],
+        fill=(*accent[:3], 150),
+        width=max(3, _s(3)),
+    )
+
+    if layout == "vertical":
+        f_badge = _vfont(34)
+        f_title = _vfont(54)
+        f_sub = _vfont(32)
+        cy = th // 2 - 40
+        pad_x, pad_y, rad = 32, 16, 16
+    else:
+        f_badge = _font(26)
+        f_title = _font(44)
+        f_sub = _font(24)
+        cy = th // 2 - _s(20)
+        pad_x, pad_y, rad = _s(24), _s(12), _s(12)
+
+    # 居中胶囊徽标
+    bb_b = draw.textbbox((0, 0), badge_text, font=f_badge)
+    bw, bh = bb_b[2] - bb_b[0] + pad_x * 2, bb_b[3] - bb_b[1] + pad_y * 2
+    bx = (tw - bw) // 2
+    by = cy - bh - (36 if layout == "vertical" else _s(26))
+    draw.rounded_rectangle(
+        (bx, by, bx + bw, by + bh),
+        radius=rad,
+        fill=accent,
+        outline=(255, 255, 255, 75),
+        width=2,
+    )
+    draw.text(
+        (bx + pad_x - bb_b[0], by + pad_y - bb_b[1]),
+        badge_text,
+        font=f_badge,
+        fill=(255, 255, 255, 255),
+    )
+
+    # 主标题
+    if title_text:
+        bb_t = draw.textbbox((0, 0), title_text, font=f_title)
+        tx = (tw - (bb_t[2] - bb_t[0])) // 2 - bb_t[0]
+        ty = cy - bb_t[1]
+        draw.text((tx + 2, ty + 3), title_text, font=f_title, fill=(0, 0, 0, 180))
+        draw.text((tx, ty), title_text, font=f_title, fill=(255, 255, 255, 255))
+        line_y = cy + (bb_t[3] - bb_t[1]) + (28 if layout == "vertical" else _s(20))
+    else:
+        line_y = cy + (16 if layout == "vertical" else _s(12))
+
+    # 居中金色细横线
+    bar_w = int(tw * 0.16)
+    draw.rounded_rectangle(
+        ((tw - bar_w) // 2, line_y, (tw + bar_w) // 2, line_y + max(4, _s(4))),
+        radius=2,
+        fill=gold if is_in else accent,
+    )
+
+    # 副标题
+    if subtitle_text:
+        bb_s = draw.textbbox((0, 0), subtitle_text, font=f_sub)
+        sx = (tw - (bb_s[2] - bb_s[0])) // 2 - bb_s[0]
+        sy = line_y + (24 if layout == "vertical" else _s(18)) - bb_s[1]
+        draw.text((sx, sy), subtitle_text, font=f_sub, fill=(208, 218, 232, 240))
+
+    composed = Image.alpha_composite(base, overlay).convert("RGB")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    composed.save(out_path, quality=95)
     return out_path

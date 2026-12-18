@@ -73,6 +73,7 @@ from .ui_overlay import (
     apply_freeze_annotations,
     compute_zoom_crop_box,
     render_stat_card_png,
+    render_transition_stinger_png,
 )
 
 FPS = 30
@@ -165,9 +166,80 @@ def _prepare_intra_window(video: Path, clip_start: float, clip_dur: float, out_m
     return out_mp4
 
 
-def _vertical_compose_filter(src_label: str, out_label: str, zoom_filter: str = "") -> list[str]:
-    """把 1920×1080 归一化流合成为 1080×1920 竖屏：模糊压暗背景 + 中央 1080×608 赛场画面。"""
+def detect_vertical_pillarbox_crop(
+    video: Path,
+    start: float,
+    end: float,
+    time_offset: float = 0.0,
+) -> tuple[int, int, int, int] | None:
+    """探测 16:9 源片左右是否有对称硬编码黑边（如 4:3 老录像），返回归一化到 W×H 的 (cw, ch, cx, cy)。"""
+    if not video.exists() or end <= start:
+        return None
+    import numpy as np
+
+    probe_w, probe_h = 320, 180
+    span = max(1.0, end - start)
+    sample_ts = [max(0.0, start - time_offset + span * frac) for frac in (0.15, 0.5, 0.85)]
+    left_bounds: list[int] = []
+    right_bounds: list[int] = []
+    for t in sample_ts:
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str(video),
+                "-frames:v", "1",
+                "-vf", f"scale={probe_w}:{probe_h}:force_original_aspect_ratio=decrease,pad={probe_w}:{probe_h}:(ow-iw)/2:(oh-ih)/2",
+                "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+            ],
+            capture_output=True,
+        )
+        expected = probe_w * probe_h * 3
+        if proc.returncode != 0 or len(proc.stdout) < expected:
+            continue
+        arr = np.frombuffer(proc.stdout[:expected], dtype=np.uint8).reshape(probe_h, probe_w, 3)
+        col_max = arr.max(axis=(0, 2))
+        xs = np.where(col_max > 25)[0]
+        if len(xs) < probe_w // 3:
+            continue
+        left_bounds.append(int(xs[0]))
+        right_bounds.append(int(xs[-1]))
+
+    if not left_bounds:
+        return None
+    # 取多帧并集边界，避免裁掉任一机位的有效内容
+    x0 = min(left_bounds)
+    x1 = max(right_bounds)
+    left_ratio = x0 / probe_w
+    right_ratio = (probe_w - 1 - x1) / probe_w
+    if left_ratio < 0.08 or right_ratio < 0.08 or abs(left_ratio - right_ratio) > 0.04:
+        return None
+    cx = max(0, int(round(x0 * W / probe_w)) // 2 * 2)
+    rx = min(W, int(round((x1 + 1) * W / probe_w)) // 2 * 2)
+    cw = max(W // 2, (rx - cx) // 2 * 2)
+    if cx + cw > W:
+        cw = (W - cx) // 2 * 2
+    return (cw, H, cx, 0)
+
+
+def _vertical_box_height(pillarbox_crop: tuple[int, int, int, int] | None) -> int:
+    if pillarbox_crop is None:
+        return V_BOX_H
+    cw, ch, _, _ = pillarbox_crop
+    if cw <= 0 or ch <= 0:
+        return V_BOX_H
+    return min(820, max(V_BOX_H, int(round(V_BOX_W * ch / cw)) // 2 * 2))
+
+
+def _vertical_compose_filter(
+    src_label: str,
+    out_label: str,
+    zoom_filter: str = "",
+    *,
+    pillarbox_crop: tuple[int, int, int, int] | None = None,
+    box_h: int = V_BOX_H,
+) -> list[str]:
+    """把 1920×1080 归一化流合成为 1080×1920 竖屏：模糊压暗背景 + 中央赛场画面（支持裁掉左右黑边放大）。"""
     z = f"{zoom_filter.lstrip(',')}," if zoom_filter else ""
+    pb = f"crop={pillarbox_crop[0]}:{pillarbox_crop[1]}:{pillarbox_crop[2]}:{pillarbox_crop[3]}," if pillarbox_crop else ""
     bg_lbl = f"{src_label}_bg"
     fg_lbl = f"{src_label}_fg"
     vbg = f"{src_label}_vbg"
@@ -175,10 +247,10 @@ def _vertical_compose_filter(src_label: str, out_label: str, zoom_filter: str = 
     return [
         f"[{src_label}]split=2[{bg_lbl}][{fg_lbl}]",
         (
-            f"[{bg_lbl}]scale={VW}:{VH}:force_original_aspect_ratio=increase,"
+            f"[{bg_lbl}]{pb}scale={VW}:{VH}:force_original_aspect_ratio=increase,"
             f"crop={VW}:{VH},gblur=sigma=28,eq=brightness=-0.12:saturation=0.85,setsar=1[{vbg}]"
         ),
-        f"[{fg_lbl}]{z}scale={V_BOX_W}:{V_BOX_H}:flags=lanczos,setsar=1[{vfg}]",
+        f"[{fg_lbl}]{z}{pb}scale={V_BOX_W}:{box_h}:flags=lanczos,setsar=1[{vfg}]",
         f"[{vbg}][{vfg}]overlay=0:{V_BOX_Y},setsar=1,format=yuv420p[{out_label}]",
     ]
 
@@ -192,13 +264,20 @@ def _build_subtitle_chain(
     *,
     layout: str = "landscape",
     clean: bool = False,
+    box_bottom: int = V_BOX_Y + V_BOX_H,
 ) -> tuple[list[str], list[str], str]:
     """为字幕列表生成 PNG 输入参数与 overlay 滤镜链。"""
     input_args: list[str] = []
     filters: list[str] = []
     cur = base_label
     for i, sp in enumerate(subs):
-        png = _render_subtitle_png(tmp_dir / f"{prefix}_sub_{i:02d}.png", sp.text, layout=layout, clean=clean)
+        png = _render_subtitle_png(
+            tmp_dir / f"{prefix}_sub_{i:02d}.png",
+            sp.text,
+            layout=layout,
+            clean=clean,
+            box_bottom=box_bottom,
+        )
         input_args.extend(["-i", str(png)])
         inp_idx = first_input_idx + i
         nxt = f"vsub{i}"
@@ -229,9 +308,16 @@ def _render_live_segment(
     vertical_title: str = "",
     vertical_subtitle: str = "",
     clean_style: bool = False,
+    mute_source_audio: bool = False,
+    fade_in_dur: float = 0.0,
+    fade_out_dur: float = 0.0,
+    whoosh_in: bool = False,
+    pillarbox_crop: tuple[int, int, int, int] | None = None,
+    vertical_box_h: int = V_BOX_H,
 ) -> Path:
     """渲染完整回合中一段原速比赛画面 + 伴随式中文解说 + 自动背景音压低（ducking）。"""
     dur = max(0.5, seg_end - seg_start)
+    box_bottom = V_BOX_Y + vertical_box_h
     inputs: list[str] = [
         "-ss", f"{max(0.0, seg_start - time_offset):.3f}", "-t", f"{dur + 0.5:.3f}", "-i", str(video),
     ]
@@ -244,18 +330,24 @@ def _render_live_segment(
         cur_v = "vbase"
     else:
         if layout == "vertical":
+            live_badge = (
+                "全程伴随解说"
+                if (vertical_subtitle and "回合" not in vertical_subtitle)
+                else f"第 {round_num} 回合 · 全程伴随解说"
+            )
             hud_live = _render_vertical_hud_png(
                 tmp_dir / f"live_{seg_idx:02d}_hud.png",
-                badge_text=f"第 {round_num} 回合 · 全程伴随解说",
+                badge_text=live_badge,
                 badge_bg=(24, 128, 118, 232),
                 vertical_title=vertical_title,
                 vertical_subtitle=vertical_subtitle,
+                box_bottom=box_bottom,
             )
             inputs.extend(["-i", str(hud_live)])
             next_idx += 1
             filters = [
                 f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,fps={FPS},setsar=1,format=yuv420p,trim=duration={dur:.3f},setpts=PTS-STARTPTS[vnorm]",
-                *_vertical_compose_filter("vnorm", "v0"),
+                *_vertical_compose_filter("vnorm", "v0", pillarbox_crop=pillarbox_crop, box_h=vertical_box_h),
                 "[v0][1:v]overlay=0:0[vbase]",
             ]
         else:
@@ -335,25 +427,54 @@ def _render_live_segment(
                 all_subs.append(SubtitleSpan(start=s_t, end=e_t, text=sp.text))
 
     sub_inputs, sub_filters, final_v = _build_subtitle_chain(
-        cur_v, all_subs, next_idx, tmp_dir, f"live_{seg_idx:02d}", layout=layout, clean=clean_style
+        cur_v, all_subs, next_idx, tmp_dir, f"live_{seg_idx:02d}",
+        layout=layout, clean=clean_style, box_bottom=box_bottom,
     )
     inputs.extend(sub_inputs)
     filters.extend(sub_filters)
 
+    v_fades: list[str] = []
+    if fade_in_dur > 0.01:
+        v_fades.append(f"fade=t=in:st=0:d={min(fade_in_dur, dur * 0.4):.3f}")
+    if fade_out_dur > 0.01:
+        fd = min(fade_out_dur, dur * 0.4)
+        v_fades.append(f"fade=t=out:st={max(0.02, dur - fd):.3f}:d={fd:.3f}")
+    if v_fades:
+        filters.append(f"[{final_v}]{','.join(v_fades)}[vfinal]")
+        final_v = "vfinal"
+
     bg_hi = "0.68" if clean_style else "0.52"
     bg_lo = "0.10" if clean_style else "0.08"
-    if duck_terms:
-        duck_expr = "+".join(duck_terms)
-        vol_filter = f"volume='if({duck_expr},{bg_lo},{bg_hi})':eval=frame"
+    need_abg = (not mute_source_audio) or (not audio_labels)
+    if mute_source_audio:
+        if need_abg:
+            filters.append(
+                f"anullsrc=r=44100:cl=stereo,aformat=sample_rates=44100:channel_layouts=stereo,"
+                f"atrim=duration={dur:.3f}[abg]"
+            )
     else:
-        vol_filter = f"volume={bg_hi}"
+        if duck_terms:
+            duck_expr = "+".join(duck_terms)
+            vol_filter = f"volume='if({duck_expr},{bg_lo},{bg_hi})':eval=frame"
+        else:
+            vol_filter = f"volume={bg_hi}"
 
-    fade_d = 0.05 if clean_style else 0.16
-    filters.append(
-        f"[0:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,{vol_filter},"
-        f"afade=t=in:st=0:d={fade_d:.2f},afade=t=out:st={max(0.03, dur - fade_d):.3f}:d={fade_d:.2f},"
-        f"apad=whole_dur={dur:.3f},atrim=duration={dur:.3f}[abg]"
-    )
+        fade_d = 0.05 if clean_style else 0.16
+        filters.append(
+            f"[0:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,{vol_filter},"
+            f"afade=t=in:st=0:d={fade_d:.2f},afade=t=out:st={max(0.03, dur - fade_d):.3f}:d={fade_d:.2f},"
+            f"apad=whole_dur={dur:.3f},atrim=duration={dur:.3f}[abg]"
+        )
+
+    sfx_labels: list[str] = []
+    if whoosh_in:
+        filters.append(
+            f"aevalsrc='0.11*exp(-7*t)*sin(2*PI*(620-260*t)*t)+0.07*exp(-11*t)*sin(2*PI*440*t)':s=44100:d=0.35,"
+            f"aformat=sample_rates=44100:channel_layouts=stereo,afade=t=in:st=0:d=0.02,afade=t=out:st=0.25:d=0.10,"
+            f"apad=whole_dur={dur:.3f},atrim=duration={dur:.3f}[asfx_in]"
+        )
+        sfx_labels.append("[asfx_in]")
+
     if audio_labels:
         if len(audio_labels) == 1:
             filters.append(f"{audio_labels[0]}loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100[avoice]")
@@ -362,7 +483,14 @@ def _render_live_segment(
                 f"{''.join(audio_labels)}amix=inputs={len(audio_labels)}:duration=first:normalize=0,"
                 f"loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100[avoice]"
             )
-        filters.append("[abg][avoice]amix=inputs=2:duration=first:normalize=0[aout]")
+        mix_ins = (["[avoice]", *sfx_labels] if mute_source_audio else ["[abg]", "[avoice]", *sfx_labels])
+        if len(mix_ins) == 1:
+            filters.append(f"{mix_ins[0]}acopy[aout]")
+        else:
+            filters.append(f"{''.join(mix_ins)}amix=inputs={len(mix_ins)}:duration=first:normalize=0[aout]")
+    elif sfx_labels:
+        mix_ins = ["[abg]", *sfx_labels]
+        filters.append(f"{''.join(mix_ins)}amix=inputs={len(mix_ins)}:duration=first:normalize=0[aout]")
     else:
         filters.append("[abg]acopy[aout]")
 
@@ -387,9 +515,18 @@ def _render_replay_normal_tail(
     *,
     layout: str = "landscape",
     zoom_filter: str = "",
+    mute_source_audio: bool = False,
+    fade_out_dur: float = 0.0,
+    pillarbox_crop: tuple[int, int, int, int] | None = None,
+    vertical_box_h: int = V_BOX_H,
 ) -> Path:
-    """在点刹拆解结束后追加一段 1.0x 原速纯现场原声重放（强化顿悟闭环）。"""
+    """在点刹拆解结束后追加一段 1.0x 原速重放（强化顿悟闭环；支持静音底轨与淡出转场）。"""
     dur = max(0.8, rel_dur)
+    fade_seg = (
+        f",fade=t=out:st={max(0.05, dur - min(fade_out_dur, dur * 0.4)):.3f}:d={min(fade_out_dur, dur * 0.4):.3f}"
+        if fade_out_dur > 0.01
+        else ""
+    )
     base_norm = (
         f"[0:v]trim=duration={dur:.3f},setpts=PTS-STARTPTS,"
         f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
@@ -398,20 +535,87 @@ def _render_replay_normal_tail(
     if layout == "vertical":
         vid_chain = [
             f"{base_norm}[vsrc]",
-            *_vertical_compose_filter("vsrc", "vout", zoom_filter=zoom_filter),
+            *_vertical_compose_filter(
+                "vsrc", "vcomp", zoom_filter=zoom_filter,
+                pillarbox_crop=pillarbox_crop, box_h=vertical_box_h,
+            ),
+            f"[vcomp]{fade_seg.lstrip(',') if fade_seg else 'null'}[vout]",
         ]
     else:
-        vid_chain = [f"{base_norm}{zoom_filter},format=yuv420p[vout]"]
+        vid_chain = [f"{base_norm}{zoom_filter},format=yuv420p{fade_seg}[vout]"]
 
-    audio_chain = (
-        f"[0:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,volume=0.72,"
-        f"afade=t=in:st=0:d=0.05,afade=t=out:st={max(0.05, dur - 0.08):.3f}:d=0.08,"
-        f"apad=whole_dur={dur:.3f},atrim=duration={dur:.3f}[aout]"
-    )
+    if mute_source_audio:
+        audio_chain = (
+            f"anullsrc=r=44100:cl=stereo,aformat=sample_rates=44100:channel_layouts=stereo,"
+            f"atrim=duration={dur:.3f}[aout]"
+        )
+    else:
+        audio_chain = (
+            f"[0:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,volume=0.72,"
+            f"afade=t=in:st=0:d=0.05,afade=t=out:st={max(0.05, dur - 0.08):.3f}:d=0.08,"
+            f"apad=whole_dur={dur:.3f},atrim=duration={dur:.3f}[aout]"
+        )
     run([
         "ffmpeg", "-y", "-v", "error",
         "-ss", f"{max(0.0, rel_start):.3f}", "-t", f"{dur + 0.15:.3f}", "-i", str(local_src),
         "-filter_complex", ";".join([*vid_chain, audio_chain]),
+        "-map", "[vout]", "-map", "[aout]",
+        *_video_encoder_args(),
+        "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
+        "-t", f"{dur:.3f}",
+        str(out_mp4),
+    ])
+    return out_mp4
+
+
+def _render_transition_stinger(
+    video: Path,
+    anchor_t: float,
+    time_offset: float,
+    out_mp4: Path,
+    tmp_dir: Path,
+    *,
+    kind: str,
+    badge_text: str,
+    title_text: str = "",
+    subtitle_text: str = "",
+    layout: str = "landscape",
+    dur: float = 0.45,
+) -> Path:
+    """渲染 0.45s 广播级短转场卡片 + 柔和扫频过渡音（纯 Pillow + ffmpeg）。"""
+    tag = out_mp4.stem
+    raw_bg = _extract_frame(video, max(0.0, anchor_t - time_offset), tmp_dir / f"{tag}_bg.png")
+    card_img = render_transition_stinger_png(
+        tmp_dir / f"{tag}_card.jpg",
+        kind=kind,
+        badge_text=badge_text,
+        title_text=title_text,
+        subtitle_text=subtitle_text,
+        layout=layout,
+        bg_frame=raw_bg,
+    )
+    tw, th = (VW, VH) if layout == "vertical" else (W, H)
+    if kind == "to_breakdown":
+        sfx_expr = "0.12*exp(-6*t)*sin(2*PI*(380+380*t)*t)+0.08*exp(-10*t)*sin(2*PI*570*t)"
+    else:
+        sfx_expr = "0.11*exp(-6*t)*sin(2*PI*(620-260*t)*t)+0.07*exp(-10*t)*sin(2*PI*440*t)"
+    filters = [
+        (
+            f"[0:v]scale={tw}:{th},fps={FPS},setsar=1,format=yuv420p,"
+            f"trim=duration={dur:.3f},setpts=PTS-STARTPTS,"
+            f"fade=t=in:st=0:d=0.10,fade=t=out:st={max(0.12, dur - 0.10):.3f}:d=0.10[vout]"
+        ),
+        (
+            f"aevalsrc='{sfx_expr}':s=44100:d={dur:.3f},"
+            f"aformat=sample_rates=44100:channel_layouts=stereo,"
+            f"afade=t=in:st=0:d=0.025,afade=t=out:st={max(0.10, dur - 0.12):.3f}:d=0.12,"
+            f"atrim=duration={dur:.3f}[aout]"
+        ),
+    ]
+    run([
+        "ffmpeg", "-y", "-v", "error",
+        "-loop", "1", "-t", f"{dur + 0.15:.3f}", "-i", str(card_img),
+        "-filter_complex", ";".join(filters),
         "-map", "[vout]", "-map", "[aout]",
         *_video_encoder_args(),
         "-c:a", "aac", "-b:a", "192k", "-ar", "44100", "-ac", "2",
@@ -437,12 +641,17 @@ def _render_moment_beats(
     vertical_title: str = "",
     vertical_subtitle: str = "",
     clean_style: bool = False,
+    mute_source_audio: bool = False,
+    transition_style: str = "none",
     edit_hook: EditHook | None = None,
+    pillarbox_crop: tuple[int, int, int, int] | None = None,
+    vertical_box_h: int = V_BOX_H,
 ) -> Path:
     """分拍锚定 / 点刹定格（Step-Freeze）精讲渲染。
 
     先将当前片段局部窗口转为全 I 帧（-g 1）切片，使相邻节拍之间实现 0 跳帧像素级连续衔接。
     """
+    box_bottom = V_BOX_Y + vertical_box_h
     if len(beat_clips) != len(moment.beats):
         raise ValueError(f"beat_clips 数量 ({len(beat_clips)}) 与 moment.beats ({len(moment.beats)}) 不一致")
     for j, (beat, clip) in enumerate(zip(moment.beats, beat_clips), 1):
@@ -514,6 +723,7 @@ def _render_moment_beats(
                     teaching_point=tp,
                     vertical_title=vertical_title,
                     vertical_subtitle=vertical_subtitle,
+                    box_bottom=box_bottom,
                 )
             else:
                 _render_hud_png(
@@ -529,7 +739,8 @@ def _render_moment_beats(
         audio_in_idx = 2 if use_hud else 1
         first_sub_idx = 3 if use_hud else 2
         sub_inputs, sub_filters, final_v = _build_subtitle_chain(
-            "vbase", clip.subtitles, first_sub_idx, tmp_dir, f"m{idx:02d}_b{b_idx:02d}", layout=layout, clean=clean_style
+            "vbase", clip.subtitles, first_sub_idx, tmp_dir, f"m{idx:02d}_b{b_idx:02d}",
+            layout=layout, clean=clean_style, box_bottom=box_bottom,
         )
 
         if beat.mode == "freeze":
@@ -546,7 +757,7 @@ def _render_moment_beats(
             if layout == "vertical":
                 vid_chain = [
                     f"{base_norm}[vsrc]",
-                    *_vertical_compose_filter("vsrc", "vcomp"),
+                    *_vertical_compose_filter("vsrc", "vcomp", pillarbox_crop=pillarbox_crop, box_h=vertical_box_h),
                     "[vcomp][1:v]overlay=0:0[vbase]",
                 ]
             elif use_hud:
@@ -569,7 +780,10 @@ def _render_moment_beats(
             if layout == "vertical":
                 vid_chain = [
                     f"{base_norm}[vsrc]",
-                    *_vertical_compose_filter("vsrc", "vcomp", zoom_filter=zoom_filter),
+                    *_vertical_compose_filter(
+                        "vsrc", "vcomp", zoom_filter=zoom_filter,
+                        pillarbox_crop=pillarbox_crop, box_h=vertical_box_h,
+                    ),
                     "[vcomp][1:v]overlay=0:0[vbase]",
                 ]
             elif use_hud:
@@ -577,31 +791,39 @@ def _render_moment_beats(
             else:
                 vid_chain = [f"{base_norm}{zoom_filter},format=yuv420p[vbase]"]
 
-        if clean_style:
-            fade_chain = f"[{final_v}]null[vout]"
+        fade_in_d = 0.16 if transition_style == "stinger" else (0.22 if transition_style == "fade_whoosh" else (0.0 if clean_style else 0.16))
+        fade_out_d = 0.16 if transition_style == "stinger" else (0.22 if transition_style == "fade_whoosh" else (0.0 if clean_style else 0.16))
+        fade_parts: list[str] = []
+        if is_first and fade_in_d > 0.01:
+            fade_parts.append(f"fade=t=in:st=0:d={fade_in_d:.2f}")
+        if is_last and not moment.replay_normal_after and fade_out_d > 0.01:
+            fade_parts.append(f"fade=t=out:st={max(0.1, total_dur - fade_out_d):.3f}:d={fade_out_d:.2f}")
+        fade_chain = f"[{final_v}]{','.join(fade_parts)}[vout]" if fade_parts else f"[{final_v}]null[vout]"
+
+        play_entry_sfx = is_first and (
+            transition_style == "fade_whoosh" or (transition_style == "none" and not clean_style)
+        )
+        if play_entry_sfx:
+            if transition_style == "fade_whoosh":
+                sfx_src = (
+                    f"aevalsrc='0.12*exp(-6*t)*sin(2*PI*(380+380*t)*t)+0.07*exp(-10*t)*sin(2*PI*570*t)':s=44100:d=0.35,"
+                    f"aformat=sample_rates=44100:channel_layouts=stereo,afade=t=in:st=0:d=0.02,afade=t=out:st=0.25:d=0.10,"
+                    f"apad=whole_dur={total_dur:.3f},atrim=duration={total_dur:.3f}[achime]"
+                )
+            else:
+                sfx_src = (
+                    f"aevalsrc='0.14*exp(-18*t)*sin(2*PI*(520+260*t)*t)':s=44100:d=0.16,"
+                    f"aformat=sample_rates=44100:channel_layouts=stereo,apad=whole_dur={total_dur:.3f},atrim=duration={total_dur:.3f}[achime]"
+                )
             audio_chain = [
-                f"[{audio_in_idx}:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,"
-                f"loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100,"
-                f"apad=whole_dur={total_dur:.3f},atrim=duration={total_dur:.3f}[aout]",
+                sfx_src,
+                f"[{audio_in_idx}:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100,apad=whole_dur={total_dur:.3f},atrim=duration={total_dur:.3f}[anarr]",
+                "[achime][anarr]amix=inputs=2:duration=first:normalize=0[aout]",
             ]
         else:
-            fade_parts: list[str] = []
-            if is_first:
-                fade_parts.append("fade=t=in:st=0:d=0.16")
-            if is_last and not moment.replay_normal_after:
-                fade_parts.append(f"fade=t=out:st={max(0.1, total_dur - 0.16):.3f}:d=0.16")
-            fade_chain = f"[{final_v}]{','.join(fade_parts)}[vout]" if fade_parts else f"[{final_v}]null[vout]"
-
-            if is_first:
-                audio_chain = [
-                    f"aevalsrc='0.14*exp(-18*t)*sin(2*PI*(520+260*t)*t)':s=44100:d=0.16,aformat=sample_rates=44100:channel_layouts=stereo,apad=whole_dur={total_dur:.3f},atrim=duration={total_dur:.3f}[achime]",
-                    f"[{audio_in_idx}:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100,apad=whole_dur={total_dur:.3f},atrim=duration={total_dur:.3f}[anarr]",
-                    "[achime][anarr]amix=inputs=2:duration=first:normalize=0[aout]",
-                ]
-            else:
-                audio_chain = [
-                    f"[{audio_in_idx}:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100,apad=whole_dur={total_dur:.3f},atrim=duration={total_dur:.3f}[aout]",
-                ]
+            audio_chain = [
+                f"[{audio_in_idx}:a]aresample=44100,aformat=sample_rates=44100:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100,apad=whole_dur={total_dur:.3f},atrim=duration={total_dur:.3f}[aout]",
+            ]
 
         beat_mp4 = tmp_dir / f"m{idx:02d}_b{b_idx:02d}.mp4"
         filters = [*vid_chain, *sub_filters, fade_chain, *audio_chain]
@@ -639,6 +861,7 @@ def _render_moment_beats(
         rep_s = max(orig_min_t, moment.start - 0.12)
         rep_e = min(orig_max_t, moment.end + 0.32)
         rep_mp4 = tmp_dir / f"m{idx:02d}_replay_normal.mp4"
+        rep_fade_out = 0.16 if transition_style == "stinger" else (0.22 if transition_style == "fade_whoosh" else 0.0)
         _render_replay_normal_tail(
             local_src,
             rep_s - orig_min_t,
@@ -646,6 +869,10 @@ def _render_moment_beats(
             rep_mp4,
             layout=layout,
             zoom_filter=_zoom_crop_filter(moment.zoom),
+            mute_source_audio=mute_source_audio,
+            fade_out_dur=rep_fade_out,
+            pillarbox_crop=pillarbox_crop,
+            vertical_box_h=vertical_box_h,
         )
         beat_mp4s.append(rep_mp4)
         _record_edit(
@@ -792,8 +1019,18 @@ def render_round(
         raise ValueError(f"不支持的 layout={layout!r}，仅支持 'landscape' 或 'vertical'")
 
     clean_style = analysis.visual_style == "clean"
+    mute_source_audio = analysis.source_audio_mode == "mute"
+    transition_style = analysis.transition_style
     v_title = vertical_title or match_title
     v_subtitle = vertical_subtitle or f"第{analysis.number}回合解析"
+    pillarbox_crop = (
+        detect_vertical_pillarbox_crop(video, analysis.start, analysis.end, time_offset=time_offset)
+        if layout == "vertical"
+        else None
+    )
+    vertical_box_h = _vertical_box_height(pillarbox_crop)
+    if pillarbox_crop is not None:
+        log(f"  [vertical] 检测到左右黑边，自动裁切 {pillarbox_crop[0]}×{pillarbox_crop[1]}@{pillarbox_crop[2]} → 竖屏画面放大至 {V_BOX_W}×{vertical_box_h}")
 
     conf_rank = {"low": 0, "medium": 1, "high": 2}
     min_rank = conf_rank.get(min_confidence, 1)
@@ -900,8 +1137,10 @@ def render_round(
 
         plan_live_by_idx = {seg.seg_index: seg for seg in (plan.live_segments if plan else [])}
 
-        cur_t = analysis.start
+        cur_t = analysis.effective_live_start()
         seg_idx = 0
+        after_breakdown = False
+        live_fade_d = 0.16 if transition_style == "stinger" else (0.22 if transition_style == "fade_whoosh" else 0.0)
         for i, (m, clip) in enumerate(zip(moments, moment_clips), 1):
             trigger_t = min(analysis.end, m.end + trigger_pad)
             if trigger_t > cur_t + 0.4:
@@ -930,19 +1169,39 @@ def render_round(
                     round_theme=analysis.round_theme,
                     layout=layout, vertical_title=v_title, vertical_subtitle=v_subtitle,
                     clean_style=clean_style,
+                    mute_source_audio=mute_source_audio,
+                    fade_in_dur=(live_fade_d if after_breakdown else 0.0),
+                    fade_out_dur=live_fade_d,
+                    whoosh_in=(after_breakdown and transition_style == "fade_whoosh"),
+                    pillarbox_crop=pillarbox_crop, vertical_box_h=vertical_box_h,
                 )
                 parts.append(live_part)
                 _record_part(live_part, "live", cur_t, trigger_t, 1.0)
+            if transition_style == "stinger":
+                t_in = _render_transition_stinger(
+                    video, trigger_t, time_offset,
+                    parts_dir / f"{seg_idx:02d}b_trans_in_{i:02d}.mp4", tmp_dir,
+                    kind="to_breakdown",
+                    badge_text=f"慢放拆解 · 精讲 {i}/{len(moments)}",
+                    title_text=m.title,
+                    subtitle_text=f"{m.actor} · {' / '.join(m.techniques[:3])}" if m.techniques else m.actor,
+                    layout=layout,
+                )
+                parts.append(t_in)
+                _record_part(t_in, "transition", trigger_t, trigger_t, 0.0)
             if m.beats and isinstance(clip, list):
                 replay_note = " + 1.0x原速回味" if m.replay_normal_after else ""
                 log(f"③ 切入逐拍拆解 {i}/{len(moments)}：{m.title}（{len(m.beats)} 拍{replay_note}）")
                 parts.append(
                     _render_moment_beats(
                         video, analysis.start, analysis.end, time_offset,
-                        m, i, len(moments), clip, parts_dir / f"{seg_idx:02d}b_breakdown_{i:02d}.mp4", tmp_dir,
+                        m, i, len(moments), clip, parts_dir / f"{seg_idx:02d}c_breakdown_{i:02d}.mp4", tmp_dir,
                         layout=layout, vertical_title=v_title, vertical_subtitle=v_subtitle,
                         clean_style=clean_style,
+                        mute_source_audio=mute_source_audio,
+                        transition_style=transition_style,
                         edit_hook=_hook,
+                        pillarbox_crop=pillarbox_crop, vertical_box_h=vertical_box_h,
                     )
                 )
             else:
@@ -950,7 +1209,7 @@ def render_round(
                 log(f"③ 切入教学精讲（legacy）{i}/{len(moments)}：{m.title}（慢放{zoom_note} + 定格）")
                 legacy_part = _render_moment_slow_and_freeze(
                     video, analysis.start, analysis.end, time_offset,
-                    m, i, len(moments), clip, parts_dir / f"{seg_idx:02d}b_breakdown_{i:02d}.mp4", tmp_dir,
+                    m, i, len(moments), clip, parts_dir / f"{seg_idx:02d}c_breakdown_{i:02d}.mp4", tmp_dir,
                     layout=layout, vertical_title=v_title, vertical_subtitle=v_subtitle,
                     zoom_crop_filter=_zoom_crop_filter,
                     extract_frame=_extract_frame,
@@ -961,6 +1220,20 @@ def render_round(
                 parts.append(legacy_part)
                 _record_part(legacy_part, "slow", m.start, m.end, _effective_speed(m, legacy_part))
             cur_t = max(cur_t, trigger_t)
+            has_more_live = (analysis.end - cur_t > 0.6)
+            if transition_style == "stinger" and has_more_live:
+                t_out = _render_transition_stinger(
+                    video, cur_t, time_offset,
+                    parts_dir / f"{seg_idx:02d}d_trans_out_{i:02d}.mp4", tmp_dir,
+                    kind="to_live",
+                    badge_text="回到实速 · 继续看局",
+                    title_text=f"第 {analysis.number} 回合",
+                    subtitle_text="保持原速节奏",
+                    layout=layout,
+                )
+                parts.append(t_out)
+                _record_part(t_out, "transition", cur_t, cur_t, 0.0)
+            after_breakdown = True
 
         if analysis.end - cur_t > 0.6:
             seg_idx += 1
@@ -986,6 +1259,11 @@ def render_round(
                 sched, parts_dir / f"{seg_idx:02d}a_live.mp4", tmp_dir, seg_idx,
                 layout=layout, vertical_title=v_title, vertical_subtitle=v_subtitle,
                 clean_style=clean_style,
+                mute_source_audio=mute_source_audio,
+                fade_in_dur=(live_fade_d if after_breakdown else 0.0),
+                fade_out_dur=(live_fade_d if has_outro else 0.0),
+                whoosh_in=(after_breakdown and transition_style == "fade_whoosh"),
+                pillarbox_crop=pillarbox_crop, vertical_box_h=vertical_box_h,
             )
             parts.append(tail_live)
             _record_part(tail_live, "live", cur_t, analysis.end, 1.0)

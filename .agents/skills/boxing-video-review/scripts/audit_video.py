@@ -220,7 +220,8 @@ def main() -> None:
         )
         if comm_lines and moments:
             print("\n=== 4. 原速伴随解说排布与精讲前留白体检 ===")
-            cur_t = float(a_data["start"])
+            pre_s = a_data.get("pre_round_start")
+            cur_t = float(pre_s) if (pre_s is not None and 0.0 <= float(pre_s) < float(a_data["start"])) else float(a_data["start"])
             r_end = float(a_data["end"])
             line_durs = []
             for i, ln in enumerate(comm_lines, 1):

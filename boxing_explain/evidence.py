@@ -753,7 +753,7 @@ def crop_manifest_region(
 # --------------------------------------------------------------------------------------
 # 3. 剪辑时间映射（Edit Map）
 # --------------------------------------------------------------------------------------
-SegmentKind = Literal["intro", "live", "slow", "step", "freeze", "normal_replay", "outro"]
+SegmentKind = Literal["intro", "live", "slow", "step", "freeze", "normal_replay", "transition", "outro"]
 
 
 class EditMapSegment(BaseModel):
@@ -779,7 +779,7 @@ class EditMapSegment(BaseModel):
             raise ValueError("要求 source_end_ms >= source_start_ms")
         if self.source_start_ms < 0:
             raise ValueError("source_start_ms 不能为负")
-        if self.kind != "freeze" and not (self.speed > 0):
+        if self.kind not in ("freeze", "transition") and not (self.speed > 0):
             raise ValueError(f"{self.kind} 段的速度必须为正: {self.speed}")
         if self.speed < 0:
             raise ValueError("speed 不能为负")
@@ -816,7 +816,7 @@ class EditMap(BaseModel):
 
 
 def _segment_is_point(seg: EditMapSegment) -> bool:
-    return seg.kind == "freeze" or seg.source_end_ms == seg.source_start_ms
+    return seg.kind in ("freeze", "transition") or seg.source_end_ms == seg.source_start_ms
 
 
 def map_source_to_output_ms(
@@ -826,6 +826,8 @@ def map_source_to_output_ms(
     hits: list[int] = []
     for seg in edit_map.segments:
         if prefer_kind is not None and seg.kind != prefer_kind:
+            continue
+        if prefer_kind is None and seg.kind == "transition":
             continue
         point = _segment_is_point(seg)
         if point:

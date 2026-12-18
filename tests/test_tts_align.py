@@ -327,3 +327,99 @@ def test_build_manifest_from_cache_avoids_duplicate_audio_decodes(tmp_path, monk
     assert decode_calls["n"] == 1
     assert m2.items["intro"].tail_db is not None
     assert m2.items["intro"].cps > 0
+
+
+def test_align_chars_to_sentences_dp_and_valley_slicing():
+    texts = [
+        "泰森压低重心钻进内线。",
+        "左右短摆拳连续抢攻。",
+        "裁判果断挥手叫停。",
+    ]
+    # 模拟 Whisper 输出（故意含 1 处同音错字“拳→权”）
+    hyp_str = "泰森压低重心钻进内线左右短摆权连续抢攻裁判果断挥手叫停"
+    # 模拟三句之间有清晰时间间隔：[0.10..1.10], [1.45..2.35], [2.70..3.50]
+    spans = [(0.10, 1.10, 10), (1.45, 2.35, 9), (2.70, 3.50, 8)]
+    hyp_chars = []
+    idx = 0
+    for s0, s1, count in spans:
+        step = (s1 - s0) / count
+        for k in range(count):
+            hyp_chars.append((hyp_str[idx], s0 + k * step, s0 + (k + 1) * step))
+            idx += 1
+
+    aligned = tts_mod._align_chars_to_sentences_dp(texts, hyp_chars, max_cer=0.25)
+    assert aligned is not None
+    bounds, cer = aligned
+    assert len(bounds) == 3
+    assert cer < 0.1
+    assert bounds[0][0] < bounds[0][1] < bounds[1][0] < bounds[1][1] < bounds[2][0] < bounds[2][1]
+
+    sr = 24000
+    wav = np.concatenate([
+        np.zeros(int(0.10 * sr), dtype=np.float32),
+        _tone(sr, 1.00, 220.0),
+        np.zeros(int(0.35 * sr), dtype=np.float32),
+        _tone(sr, 0.90, 260.0),
+        np.zeros(int(0.35 * sr), dtype=np.float32),
+        _tone(sr, 0.80, 300.0),
+        np.zeros(int(0.30 * sr), dtype=np.float32),
+    ])
+    slices = tts_mod._slice_paragraph_by_word_timestamps(wav, sr, bounds)
+    assert slices is not None and len(slices) == 3
+    for sl in slices:
+        assert len(sl) > int(0.6 * sr)
+
+
+def test_synthesize_batch_continuous_paragraph_uses_whisper_align(tmp_path, monkeypatch):
+    ref_audio = tmp_path / "funny_uncle_ref.wav"
+    ref_audio.write_bytes(b"fake-wav")
+
+    fake_mlx = types.ModuleType("mlx")
+    fake_mx = types.ModuleType("mlx.core")
+    fake_mx.random = types.SimpleNamespace(seed=lambda s: None)
+    fake_mlx.core = fake_mx
+    monkeypatch.setitem(sys.modules, "mlx", fake_mlx)
+    monkeypatch.setitem(sys.modules, "mlx.core", fake_mx)
+
+    calls: list[dict] = []
+
+    class FakeModel:
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            sr = 24000
+            full = np.concatenate([
+                np.zeros(int(0.10 * sr), dtype=np.float32),
+                _tone(sr, 1.10, 220.0),
+                np.zeros(int(0.30 * sr), dtype=np.float32),
+                _tone(sr, 1.10, 260.0),
+                np.zeros(int(0.25 * sr), dtype=np.float32),
+            ])
+            yield types.SimpleNamespace(audio=full, sample_rate=sr)
+
+    def fake_whisper_align(wav, sr, texts, **_kw):
+        mid = len(wav) // 2
+        return [wav[:mid], wav[mid:]], 0.02
+
+    monkeypatch.setattr(tts_mod, "find_local_qwen_base_tts_model", lambda: str(tmp_path))
+    monkeypatch.setattr(tts_mod, "_load_qwen_model", lambda p: FakeModel())
+    monkeypatch.setattr(tts_mod, "_align_paragraph_with_whisper", fake_whisper_align)
+
+    items = [
+        ("泰森压低重心钻进内线。", tmp_path / "01.mp3"),
+        ("左右短摆拳连续抢攻。", tmp_path / "02.mp3"),
+    ]
+    clips = synthesize_batch(
+        items,
+        backend="qwen3",
+        ref_audio=ref_audio,
+        ref_text="参考音频文本",
+        continuous_paragraph=True,
+    )
+    assert len(clips) == 2
+    assert len(calls) == 1
+    assert calls[0]["split_pattern"] == "$^"
+    assert calls[0]["temperature"] <= 0.30
+    assert "泰森压低重心钻进内线。左右短摆拳连续抢攻。" in calls[0]["text"]
+    for clip in clips:
+        assert clip.audio_path.exists()
+        assert clip.duration > 0.4

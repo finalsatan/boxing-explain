@@ -231,3 +231,34 @@ def test_schedule_commentary_has_no_dead_zone():
     sched2 = _schedule_commentary(pairs, seg_start=123.6, seg_end=130.0, has_following_moment=False)
     assert [c.audio_path.name for _, c in sched1] == ["live_01.mp3"]
     assert [c.audio_path.name for _, c in sched2] == ["live_02.mp3"]
+
+
+def test_vertical_pillarbox_crop_and_subtitle_clearance(tmp_path: Path):
+    import json
+    import numpy as np
+    from boxing_explain.pipeline import FightPaths
+    from boxing_explain.render import _vertical_box_height
+
+    pb = (1440, 1080, 240, 0)
+    box_h = _vertical_box_height(pb)
+    assert box_h == 810
+    filt = ";".join(_vertical_compose_filter("vnorm", "v0", pillarbox_crop=pb, box_h=box_h))
+    assert filt.count("crop=1440:1080:240:0,") == 2
+    assert "scale=1080:810:flags=lanczos,setsar=1" in filt
+
+    box_bottom = 560 + box_h
+    sub_png = _render_subtitle_png(
+        tmp_path / "sub_4x3.png",
+        "高机位看得很清楚，泰森连续勾拳打进防线。",
+        layout="vertical",
+        box_bottom=box_bottom,
+    )
+    arr = np.array(Image.open(sub_png))
+    ys = np.where(arr[:, :, 3] > 0)[0]
+    assert len(ys) > 0
+    assert int(ys[0]) >= box_bottom + 40
+
+    paths = FightPaths(slug="test-bout", root=tmp_path)
+    paths.fight_dir.mkdir(parents=True)
+    paths.fight_meta.write_text(json.dumps({"title": "测试赛", "vertical_subtitle": "比赛解析"}), encoding="utf-8")
+    assert paths.vertical_subtitle(1) == "比赛解析"

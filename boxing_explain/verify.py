@@ -83,15 +83,21 @@ def check_analysis_alignment(
                 if b.mode != "normal":
                     prev_beat_t = b.end if (b.end is not None and b.end > b.start) else b.start
 
+    eff_start = analysis.effective_live_start()
+    if analysis.pre_round_start is not None and not (0.0 <= analysis.pre_round_start < analysis.start):
+        issues.append(
+            f"赛前起点 pre_round_start={analysis.pre_round_start:.2f}s 非法（需满足 0 <= pre_round_start < start={analysis.start:.2f}s）"
+        )
+
     prev_t = -1.0
     for idx, line in enumerate(analysis.commentary, 1):
         if line.start < prev_t:
             issues.append(f"伴随解说 {idx} 起播时间 {line.start:.1f}s 早于上一条 {prev_t:.1f}s")
         prev_t = line.start
 
-        if line.start < analysis.start or line.start > analysis.end:
+        if line.start < eff_start or line.start > analysis.end:
             issues.append(
-                f"伴随解说 {idx} 起播时间 {line.start:.1f}s 超出回合范围 [{analysis.start:.1f}, {analysis.end:.1f}]"
+                f"伴随解说 {idx} 起播时间 {line.start:.1f}s 超出回合范围 [{eff_start:.1f}, {analysis.end:.1f}]"
             )
 
         for m_idx, m in enumerate(enabled_moments, 1):
@@ -169,6 +175,7 @@ def build_sync_sheets(
                 "ffmpeg", "-y", "-v", "error",
                 "-i", str(pt),
                 "-vf", f"fps=1/{step_seconds:.2f},scale=640:360:force_original_aspect_ratio=decrease,pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1,tile=3x4",
+                "-strict", "unofficial",
                 "-frames:v", "1",
                 str(sheet),
             ],

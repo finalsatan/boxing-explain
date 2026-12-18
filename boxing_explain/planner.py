@@ -267,7 +267,7 @@ def plan_round_timeline(
             continue
         indexed_lines.append((key, line.start, line.text, item.duration, line.visual_anchor_ms))
 
-    cur_t = analysis.start
+    cur_t = analysis.effective_live_start()
     seg_idx = 0
     trigger_pad = 0.35 if analysis.visual_style == "clean" else 0.60
     for i, m in enumerate(moments, 1):

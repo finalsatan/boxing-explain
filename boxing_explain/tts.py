@@ -35,6 +35,8 @@ DEFAULT_RATE = DEFAULT_EDGE_RATE
 _CLAUSE_SPLIT = re.compile(r"(?<=[。！？；，、：])")
 _QWEN_MODEL = None
 _QWEN_MODEL_PATH: str | None = None
+_WHISPER_STT_MODEL = None
+_WHISPER_STT_MODEL_PATH: str | None = None
 
 
 @dataclass
@@ -91,6 +93,299 @@ def find_local_qwen_base_tts_model() -> str | None:
             if (p / "config.json").exists() and any(p.glob("*.safetensors")):
                 return str(p)
     return None
+
+
+def find_local_whisper_stt_model() -> str | None:
+    """自动查找本机 HuggingFace 缓存中完整下载的 MLX Whisper 模型（用于段落连续生成词级对齐）。"""
+    env_path = os.environ.get("BOXING_EXPLAIN_WHISPER_STT_MODEL")
+    if env_path and Path(env_path).exists():
+        return env_path
+
+    hub = Path.home() / ".cache" / "huggingface" / "hub"
+    patterns = [
+        "models--mlx-community--whisper-large-v3-turbo-asr-fp16/snapshots/*",
+        "models--mlx-community--whisper-large-v3-turbo/snapshots/*",
+        "models--mlx-community--whisper-small-mlx/snapshots/*",
+    ]
+    for pat in patterns:
+        for snap in sorted(glob.glob(str(hub / pat))):
+            p = Path(snap)
+            if (
+                (p / "config.json").exists()
+                and (p / "preprocessor_config.json").exists()
+                and (any(p.glob("*.safetensors")) or any(p.glob("*.npz")))
+            ):
+                return str(p)
+    return None
+
+
+def _load_whisper_stt_model(model_path: str):
+    global _WHISPER_STT_MODEL, _WHISPER_STT_MODEL_PATH
+    if _WHISPER_STT_MODEL is not None and _WHISPER_STT_MODEL_PATH == model_path:
+        return _WHISPER_STT_MODEL
+    from mlx_audio.stt import load_model as load_stt_model
+
+    _WHISPER_STT_MODEL = load_stt_model(model_path)
+    _WHISPER_STT_MODEL_PATH = model_path
+    return _WHISPER_STT_MODEL
+
+
+def _can_use_continuous_paragraph_align() -> bool:
+    if not find_local_whisper_stt_model():
+        return False
+    try:
+        import mlx_audio.stt  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+_ZH_DIGITS = "零一二三四五六七八九"
+
+
+def _arabic_to_zh_for_align(text: str) -> str:
+    """将 Whisper 输出中的阿拉伯数字转为中文数字，避免日期/比分/体重导致 CER 虚高。"""
+    def _conv_num(m: re.Match[str]) -> str:
+        s = m.group(0)
+        if len(s) == 4 and s.startswith(("19", "20")):
+            return "".join(_ZH_DIGITS[int(ch)] for ch in s)
+        n = int(s)
+        if n < 10:
+            return _ZH_DIGITS[n]
+        if n < 20:
+            return "十" + ("" if n == 10 else _ZH_DIGITS[n % 10])
+        if n < 100:
+            tens, ones = divmod(n, 10)
+            return _ZH_DIGITS[tens] + "十" + ("" if ones == 0 else _ZH_DIGITS[ones])
+        return "".join(_ZH_DIGITS[int(ch)] for ch in s)
+
+    return re.sub(r"\d+", _conv_num, text)
+
+
+def _flatten_whisper_char_times(segments: list[dict]) -> list[tuple[str, float, float]]:
+    """将 Whisper segment/word 输出展平为逐归一化汉字的 (char, start_s, end_s) 列表。"""
+    out: list[tuple[str, float, float]] = []
+    for seg in segments or []:
+        words = seg.get("words") or []
+        if words:
+            for w in words:
+                tok = _normalize_zh_for_cer(_arabic_to_zh_for_align(str(w.get("word", ""))))
+                if not tok:
+                    continue
+                s = float(w.get("start", seg.get("start", 0.0)))
+                e = max(s + 0.01, float(w.get("end", seg.get("end", s + 0.05))))
+                step = (e - s) / len(tok)
+                for k, ch in enumerate(tok):
+                    out.append((ch, s + k * step, s + (k + 1) * step))
+        else:
+            tok = _normalize_zh_for_cer(_arabic_to_zh_for_align(str(seg.get("text", ""))))
+            if not tok:
+                continue
+            s = float(seg.get("start", 0.0))
+            e = max(s + 0.01, float(seg.get("end", s + 0.1)))
+            step = (e - s) / len(tok)
+            for k, ch in enumerate(tok):
+                out.append((ch, s + k * step, s + (k + 1) * step))
+    return out
+
+
+def _align_chars_to_sentences_dp(
+    texts: list[str],
+    hyp_chars: list[tuple[str, float, float]],
+    *,
+    max_cer: float = 0.25,
+) -> tuple[list[tuple[float, float]], float] | None:
+    """用全局编辑距离动态规划将整段 Whisper 逐字时间戳对齐到已知分句边界。"""
+    norm_sents = [_normalize_zh_for_cer(t) for t in texts]
+    if not norm_sents or any(not s for s in norm_sents) or not hyp_chars:
+        return None
+
+    ref = "".join(norm_sents)
+    hyp = "".join(c for c, _, _ in hyp_chars)
+    n, m = len(ref), len(hyp)
+    if n == 0 or m == 0:
+        return None
+
+    # 标准全局 Levenshtein DP + 回溯，将每个参考字映射到最匹配的识别字索引
+    dp = [[0] * (m + 1) for _ in range(n + 1)]
+    bt = [[0] * (m + 1) for _ in range(n + 1)]  # 0=diag, 1=up(del ref), 2=left(ins hyp)
+    for i in range(1, n + 1):
+        dp[i][0] = i
+        bt[i][0] = 1
+    for j in range(1, m + 1):
+        dp[0][j] = j
+        bt[0][j] = 2
+
+    for i in range(1, n + 1):
+        rc = ref[i - 1]
+        row_dp = dp[i]
+        prev_dp = dp[i - 1]
+        row_bt = bt[i]
+        for j in range(1, m + 1):
+            cost_sub = prev_dp[j - 1] + (0 if rc == hyp[j - 1] else 1)
+            cost_del = prev_dp[j] + 1
+            cost_ins = row_dp[j - 1] + 1
+            if cost_sub <= cost_del and cost_sub <= cost_ins:
+                row_dp[j] = cost_sub
+                row_bt[j] = 0
+            elif cost_del <= cost_ins:
+                row_dp[j] = cost_del
+                row_bt[j] = 1
+            else:
+                row_dp[j] = cost_ins
+                row_bt[j] = 2
+
+    cer = dp[n][m] / max(1, n)
+    if cer > max_cer:
+        return None
+
+    ref_to_hyp: list[int | None] = [None] * n
+    i, j = n, m
+    while i > 0 or j > 0:
+        move = bt[i][j]
+        if move == 0 and i > 0 and j > 0:
+            ref_to_hyp[i - 1] = j - 1
+            i -= 1
+            j -= 1
+        elif move == 1 and i > 0:
+            i -= 1
+        else:
+            j -= 1
+
+    # 补齐被删除参考字的最近邻映射，确保每句首尾均有有效时间戳
+    last_seen = 0
+    for idx in range(n):
+        if ref_to_hyp[idx] is not None:
+            last_seen = ref_to_hyp[idx]  # type: ignore[assignment]
+        else:
+            ref_to_hyp[idx] = last_seen
+
+    sent_bounds: list[tuple[float, float]] = []
+    cursor = 0
+    for s in norm_sents:
+        s_end = cursor + len(s)
+        mapped = [ref_to_hyp[k] for k in range(cursor, s_end) if ref_to_hyp[k] is not None]
+        if not mapped:
+            return None
+        h_start = int(min(mapped))
+        h_end = int(max(mapped))
+        t0 = hyp_chars[h_start][1]
+        t1 = hyp_chars[h_end][2]
+        if t1 <= t0 + 0.08:
+            return None
+        if sent_bounds and t0 < sent_bounds[-1][1] - 0.12:
+            return None
+        sent_bounds.append((t0, t1))
+        cursor = s_end
+    return sent_bounds, round(cer, 3)
+
+
+def _slice_paragraph_by_word_timestamps(
+    wav: np.ndarray,
+    sr: int,
+    sent_bounds_s: list[tuple[float, float]],
+) -> list[np.ndarray] | None:
+    """结合 Whisper 分句边界与 10ms RMS 能量谷底吸附，把整段连续音频无损切分为各句波形。"""
+    flat = np.asarray(wav, dtype=np.float32).reshape(-1)
+    total_s = len(flat) / max(1, sr)
+    if not sent_bounds_s or total_s <= 0.2:
+        return None
+
+    hop = max(1, int(0.01 * sr))
+    n_frames = len(flat) // hop
+    if n_frames < 4:
+        return None
+    frames = flat[: n_frames * hop].reshape(n_frames, hop)
+    rms = np.sqrt(np.mean(frames ** 2, axis=1) + 1e-12)
+
+    def _valley_time(lo_s: float, hi_s: float) -> float:
+        lo_c = max(0.0, min(total_s, lo_s))
+        hi_c = max(lo_c, min(total_s, hi_s))
+        i0 = max(0, min(n_frames - 1, int(lo_c / 0.01)))
+        i1 = max(i0, min(n_frames - 1, int(hi_c / 0.01)))
+        if i1 <= i0:
+            return 0.5 * (lo_c + hi_c)
+        best_i = i0 + int(np.argmin(rms[i0 : i1 + 1]))
+        return (best_i + 0.5) * 0.01
+
+    cuts: list[float] = [max(0.0, sent_bounds_s[0][0] - 0.08)]
+    for (s0, e0), (s1, e1) in zip(sent_bounds_s[:-1], sent_bounds_s[1:]):
+        lo = min(e0, s1) - 0.03
+        hi = max(e0, s1) + 0.03
+        cut = _valley_time(lo, hi)
+        if cut <= cuts[-1] + 0.12:
+            return None
+        cuts.append(cut)
+    cuts.append(min(total_s, sent_bounds_s[-1][1] + 0.22))
+
+    slices: list[np.ndarray] = []
+    for c0, c1 in zip(cuts[:-1], cuts[1:]):
+        i0 = max(0, min(len(flat), int(round(c0 * sr))))
+        i1 = max(i0, min(len(flat), int(round(c1 * sr))))
+        if i1 - i0 < int(0.15 * sr):
+            return None
+        slices.append(_trim_qwen_wav(flat[i0:i1], sr))
+    return slices
+
+
+def _align_paragraph_with_whisper(
+    wav: np.ndarray,
+    sr: int,
+    texts: list[str],
+    *,
+    stt_model=None,
+    max_cer: float = 0.25,
+) -> tuple[list[np.ndarray], float] | None:
+    """对连续生成的整段音频执行本地 Whisper 词级对齐并精准切分为单句波形。"""
+    import tempfile
+    import wave
+
+    if stt_model is None:
+        mpath = find_local_whisper_stt_model()
+        if not mpath:
+            return None
+        stt_model = _load_whisper_stt_model(mpath)
+
+    flat = np.asarray(wav, dtype=np.float32).reshape(-1)
+    pcm16 = (np.clip(flat, -1.0, 1.0) * 32767.0).astype(np.int16)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+            tmp_path = Path(tf.name)
+        with wave.open(str(tmp_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(int(sr))
+            wf.writeframes(pcm16.tobytes())
+
+        prompt = "".join(t.strip() for t in texts)[:220]
+        res = stt_model.generate(
+            str(tmp_path),
+            language="zh",
+            word_timestamps=True,
+            initial_prompt=prompt,
+        )
+        segments = getattr(res, "segments", None)
+        if segments is None and isinstance(res, dict):
+            segments = res.get("segments")
+        hyp_chars = _flatten_whisper_char_times(segments or [])
+        aligned = _align_chars_to_sentences_dp(texts, hyp_chars, max_cer=max_cer)
+        if aligned is None:
+            return None
+        sent_bounds_s, cer = aligned
+        slices = _slice_paragraph_by_word_timestamps(flat, sr, sent_bounds_s)
+        if slices is None or len(slices) != len(texts):
+            return None
+        return slices, cer
+    except Exception as exc:
+        print(f"  [tts] Whisper 段落对齐异常: {exc}")
+        return None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
 
 def _ref_audio_fingerprint_part(ref_audio: Path | str | None, ref_text: str | None) -> str:
@@ -732,9 +1027,56 @@ def _synth_qwen_batch_raw(
     temperature: float = 0.45,
     top_p: float = 0.88,
     seed: int = 42,
+    continuous_paragraph: bool | None = None,
+    stt_model=None,
 ) -> tuple[list[np.ndarray], int]:
-    """同一批次内合成各段原始波形（音色克隆时一次调用 split_pattern='\\n'）。"""
+    """同一批次内合成各段原始波形。
+
+    当存在 ref_audio（声纹克隆）且本地可用 Whisper STT（或显式开启 continuous_paragraph）时，
+    将整批句子拼成一段连续文本一次性自回归生成（split_pattern='$^'），再通过 Whisper 词级时间戳
+    + 能量谷底吸附精准切分，彻底锁死整段音色、音高与情绪连贯性。
+    """
     import mlx.core as mx
+
+    use_continuous = (
+        bool(continuous_paragraph)
+        if continuous_paragraph is not None
+        else (ref_audio is not None and len(texts) > 1 and _can_use_continuous_paragraph_align())
+    )
+
+    if ref_audio is not None and use_continuous and len(texts) > 1:
+        clean_texts = [re.sub(r"\s*\n+\s*", " ", t.strip()) for t in texts]
+        paragraph = "".join(
+            t if t[-1] in "。！？；" else f"{t}。"
+            for t in clean_texts
+            if t
+        )
+        para_temp = min(temperature, 0.30)
+        para_top_p = min(top_p, 0.85)
+        for attempt in range(3):
+            mx.random.seed(seed + attempt * 23)
+            parts = list(
+                model.generate(
+                    text=paragraph,
+                    lang_code="chinese",
+                    ref_audio=str(ref_audio),
+                    ref_text=ref_text,
+                    split_pattern="$^",
+                    temperature=min(0.42, para_temp + attempt * 0.05),
+                    top_p=para_top_p,
+                    verbose=False,
+                )
+            )
+            if not parts:
+                continue
+            sr = int(parts[0].sample_rate)
+            full_raw = np.concatenate([np.asarray(p.audio, dtype=np.float32).reshape(-1) for p in parts])
+            aligned = _align_paragraph_with_whisper(full_raw, sr, texts, stt_model=stt_model)
+            if aligned is not None:
+                slices, cer = aligned
+                print(f"  [tts] 段落连续生成 + Whisper 词级对齐切分成功（{len(texts)} 句 / {len(paragraph)} 字 / CER={cer:.1%}）")
+                return slices, sr
+            print(f"  [tts] 段落连续对齐未达阈值（尝试 {attempt + 1}/3），重新采样...")
 
     if ref_audio is not None:
         clean_texts = [re.sub(r"\s*\n+\s*", " ", t.strip()) for t in texts]
@@ -746,8 +1088,8 @@ def _synth_qwen_batch_raw(
                 ref_audio=str(ref_audio),
                 ref_text=ref_text,
                 split_pattern="\n",
-                temperature=temperature,
-                top_p=top_p,
+                temperature=min(temperature, 0.32),
+                top_p=min(top_p, 0.85),
                 verbose=False,
             )
         )
@@ -797,6 +1139,7 @@ def synthesize_batch(
     force: bool = False,
     pause_seconds: float = 0.65,
     max_batch_chars: int = 240,
+    continuous_paragraph: bool | None = None,
 ) -> list[NarrationClip]:
     """整回合批量连续合成：同批共享音色、全局语速校正与统一响度标准化后按段切割输出。"""
     if not items:
@@ -820,16 +1163,25 @@ def synthesize_batch(
             for text, out_mp3 in items
         ]
 
+    use_continuous = (
+        bool(continuous_paragraph)
+        if continuous_paragraph is not None
+        else (ref_audio is not None and _can_use_continuous_paragraph_align())
+    )
+    eff_max_batch_chars = min(max_batch_chars, 135) if use_continuous else max_batch_chars
+
     actual_voice, extra = _resolve_qwen_voice_and_extra(voice, instruct, ref_audio, ref_text)
+    if use_continuous:
+        extra = f"{extra}|para=whisper_v1"
     fps = [_fingerprint(req_backend, text, actual_voice, extra) for text, _ in items]
 
-    # 按 max_batch_chars 分组
+    # 按 eff_max_batch_chars 分组
     batches: list[list[int]] = []
     cur_batch: list[int] = []
     cur_chars = 0
     for idx, (text, _) in enumerate(items):
         t_len = len(text.strip())
-        if cur_batch and cur_chars + t_len > max_batch_chars:
+        if cur_batch and cur_chars + t_len > eff_max_batch_chars:
             batches.append(cur_batch)
             cur_batch = []
             cur_chars = 0
@@ -884,17 +1236,25 @@ def synthesize_batch(
         batch_texts = [items[idx][0] for idx in batch_indices]
         seg_wavs, sr = _synth_qwen_batch_raw(
             model, batch_texts, actual_voice, instruct, ref_audio, ref_text,
+            continuous_paragraph=use_continuous,
         )
 
-        # 全局统一目标语速校正（过 atempo 前保证 >= 250ms 尾部静音保护）
+        # 全局统一目标语速校正；连续段落模式下将每句发声语速温和收敛到同一基线（保留 >= 250ms 尾静音防吞字）
         total_chars = sum(_spoken_char_count(t) for t in batch_texts)
         total_dur = sum(max(0.25, len(w) / sr) for w in seg_wavs)
         global_cps = total_chars / max(0.25, total_dur)
         global_tempo = max(0.92, min(1.34, DEFAULT_QWEN_TARGET_CPS / global_cps))
+        target_active_cps = 5.50
 
         tempo_wavs: list[np.ndarray] = []
-        for wav in seg_wavs:
-            w = _apply_atempo(wav, sr, global_tempo)
+        for seg_text, wav in zip(batch_texts, seg_wavs):
+            seg_tempo = global_tempo
+            if use_continuous:
+                active_s = _active_speech_duration_from_pcm(wav, max(0.25, len(wav) / sr), sr=sr)
+                seg_active_cps = _spoken_char_count(seg_text) / max(0.25, active_s)
+                if abs(seg_active_cps * global_tempo - target_active_cps) / target_active_cps > 0.06:
+                    seg_tempo = max(0.88, min(1.34, target_active_cps / max(1.0, seg_active_cps)))
+            w = _apply_atempo(wav, sr, seg_tempo)
             rms = float(np.sqrt(np.mean(w ** 2) + 1e-10))
             if rms > 1e-4:
                 w = w * (0.12 / rms)
