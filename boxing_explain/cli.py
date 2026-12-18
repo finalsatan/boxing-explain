@@ -29,6 +29,7 @@ from .pipeline import (
     stage_facts,
     stage_fetch,
     stage_lint,
+    stage_perceive,
     stage_plan,
     stage_render,
     stage_segment,
@@ -94,6 +95,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_seg.add_argument("--root", default=".")
     p_seg.add_argument("--force", action="store_true")
 
+    # perceive（确定性感知层：追踪 → Halpe-26 姿态 → 站架 → 出拳事件）
+    p_perc = sub.add_parser("perceive", help="运行确定性感知层并产出 perception.json 与 poses.npz")
+    p_perc.add_argument("slug")
+    p_perc.add_argument("--rounds", default="all")
+    p_perc.add_argument("--root", default=".")
+    p_perc.add_argument("--mode", default="balanced", choices=["lightweight", "balanced", "performance"])
+    p_perc.add_argument("--device", default="cpu")
+    p_perc.add_argument("--action-model", default=None, help="可选已训练骨架分类器权重 (.npz) 路径，与规则融合")
+    p_perc.add_argument("--no-cache-poses", action="store_true", help="忽略 poses.npz 缓存强制重跑姿态推理")
+
     # analyze
     p_ana = sub.add_parser("analyze", help="单回合/多回合分层看片并生成 analysis.json（或准备 bundle）")
     p_ana.add_argument("slug")
@@ -140,6 +151,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ren.add_argument("--rounds", default="all")
     p_ren.add_argument("--root", default=".")
     p_ren.add_argument("--layout", default="landscape", choices=["landscape", "vertical"])
+    p_ren.add_argument("--skeleton-overlay", action="store_true", help="额外渲染叠加 Halpe-26 骨骼与出拳轨迹的版本 (*_skeleton.mp4)")
 
     # audit
     p_aud = sub.add_parser("audit", help="成片自动化技术体检与异常驱动报告")
@@ -178,6 +190,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--k", type=int, default=5)
     p_eval.add_argument("--iou", "--iou-threshold", dest="iou", type=float, default=0.5)
 
+    # eval-v2（逐事件拳击动作识别评测）
+    p_ev2 = sub.add_parser("eval-v2", help="运行 v2 逐事件拳击动作识别量化评测")
+    p_ev2.add_argument("--gold", required=True, help="v2 标注集 JSONL 路径")
+    p_ev2.add_argument("--root", default=".", help="项目根目录（自动读取对应 fights/<slug>/rounds/round_XX/perception.json）")
+    p_ev2.add_argument("--tol-frames", type=int, default=2, help="事件峰值时间匹配容差帧数（默认 ±2 帧）")
+
+    # train-action-model（Phase 4 骨架动作分类器训练）
+    p_tr = sub.add_parser("train-action-model", help="训练轻量时空骨架动作分类器 (.npz)")
+    p_tr.add_argument("--root", default=".")
+    p_tr.add_argument("--fights", default="", help="逗号分隔的比赛 slug 列表（留空则自动扫描全部有 perception.json 的比赛）")
+    p_tr.add_argument("--out", default="cache/models/skeleton_action_v1.npz", help="模型权重输出路径")
+    p_tr.add_argument("--include-unverified", action="store_true", help="冷启动阶段允许纳入尚未人工复核的规则预标注事件")
+    p_tr.add_argument("--synthetic-aug", type=int, default=24, help="每类附加物理合成增强样本数（0=纯真实数据）")
+    p_tr.add_argument("--epochs", type=int, default=120)
+    p_tr.add_argument("--hidden", type=int, default=96)
+
     # studio（本地可观测 + 可修正 Web 工作台）
     p_studio = sub.add_parser("studio", help="启动 Boxing Studio 本地 Web 工作台")
     p_studio.add_argument("--root", default=".", help="项目根目录")
@@ -209,6 +237,91 @@ def main(argv: list[str] | None = None) -> int:
         print(rep.model_dump_json(indent=2))
         return 0 if all(rep.metrics.gates_passed.values()) else 1
 
+    if args.cmd == "eval-v2":
+        from .eval_v2 import evaluate_perception_v2, format_v2_report, load_v2_cases
+        from .schemas import RoundPerception
+
+        gold_cases = load_v2_cases(Path(args.gold))
+        pred_by_case = {}
+        root = Path(args.root)
+        for case in gold_cases:
+            pp = FightPaths(slug=case.fight_slug, root=root).round_perception(case.round_number)
+            if pp.exists():
+                perc = RoundPerception.model_validate_json(pp.read_text(encoding="utf-8"))
+                pred_by_case[case.case_id] = perc.events
+            else:
+                pred_by_case[case.case_id] = []
+        metrics = evaluate_perception_v2(gold_cases, pred_by_case, tolerance_frames=args.tol_frames)
+        print(format_v2_report(metrics))
+        return 0 if all(metrics.gates.values()) else 1
+
+    if args.cmd == "train-action-model":
+        import numpy as np
+        from .perception.action_model import (
+            ACTION_CLASSES,
+            SkeletonActionClassifier,
+            collect_samples_from_perception,
+            synthesize_kinematic_dataset,
+        )
+        from .schemas import RoundPerception
+
+        root = Path(args.root)
+        slugs = [s.strip() for s in args.fights.split(",") if s.strip()]
+        if not slugs:
+            fdir = root / "fights"
+            if fdir.exists():
+                slugs = sorted(p.name for p in fdir.iterdir() if p.is_dir())
+
+        real_x: list[np.ndarray] = []
+        real_y: list[int] = []
+        for slug in slugs:
+            fp = FightPaths(slug=slug, root=root)
+            rdir = fp.fight_dir / "rounds"
+            if not rdir.exists():
+                continue
+            for rsub in sorted(rdir.glob("round_*")):
+                pp = rsub / "perception.json"
+                if not pp.exists():
+                    continue
+                rnum = int(rsub.name.split("_")[-1])
+                perc = RoundPerception.model_validate_json(pp.read_text(encoding="utf-8"))
+                poses_p = fp.round_perception_cache(rnum) / "poses.npz"
+                xs, ys = collect_samples_from_perception(
+                    perc, poses_p, only_human_verified=not args.include_unverified
+                )
+                real_x.extend(xs)
+                real_y.extend(ys)
+
+        all_x: list[np.ndarray] = list(real_x)
+        all_y: list[int] = list(real_y)
+        n_real = len(real_y)
+        if args.synthetic_aug > 0:
+            sx, sy = synthesize_kinematic_dataset(n_per_class=args.synthetic_aug, seed=42)
+            all_x.extend(list(sx))
+            all_y.extend(sy.tolist())
+
+        if not all_x:
+            raise SystemExit("没有可用训练样本；请先在 Studio 复核 perception.json 或启用 --include-unverified / --synthetic-aug")
+
+        X = np.stack(all_x, axis=0)
+        y = np.asarray(all_y, dtype=np.int64)
+        rng = np.random.default_rng(42)
+        perm = rng.permutation(len(y))
+        split = max(1, int(0.8 * len(y)))
+        X_tr, y_tr = X[perm[:split]], y[perm[:split]]
+        X_va, y_va = X[perm[split:]], y[perm[split:]]
+
+        clf = SkeletonActionClassifier(input_dim=X.shape[1], hidden_dim=args.hidden, num_classes=len(ACTION_CLASSES))
+        m = clf.fit(X_tr, y_tr, X_val=X_va, y_val=y_va, epochs=args.epochs)
+        out_p = Path(args.out)
+        clf.save(out_p)
+        print(
+            f"[train-action-model] 保存至 {out_p} | real={n_real} total={len(y)} "
+            f"| train_acc={m.train_acc:.3f} val_acc={m.val_acc:.3f} val_macro_f1={m.val_macro_f1:.3f}"
+        )
+        print(f"  class_counts: {m.class_counts}")
+        return 0
+
     paths = FightPaths(slug=args.slug, root=Path(args.root))
 
     if args.cmd == "fetch":
@@ -238,6 +351,19 @@ def main(argv: list[str] | None = None) -> int:
                                  reviewer=args.reviewer, audio_listened=args.audio_listened, visual_reviewed=args.visual_reviewed)
             failed |= not stage_audit(paths, r, layout=args.layout).passed
         return 1 if failed else 0
+
+    if args.cmd == "perceive":
+        for r in rounds:
+            perc = stage_perceive(
+                paths,
+                r,
+                pose_mode=args.mode,
+                device=args.device,
+                action_model_path=Path(args.action_model) if args.action_model else None,
+                use_cache_poses=not args.no_cache_poses,
+            )
+            print(f"  -> round_{r:02d}: {len(perc.events)} 个事件 ({paths.round_perception(r)})")
+        return 0
 
     if args.cmd == "analyze":
         for r in rounds:
@@ -309,7 +435,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "render":
         for r in rounds:
-            out = stage_render(paths, r, layout=args.layout)
+            out = stage_render(paths, r, layout=args.layout, skeleton_overlay=args.skeleton_overlay)
             print(f"  -> {out}")
         return 0
 

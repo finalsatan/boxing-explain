@@ -5,6 +5,7 @@ import {
   renderDossierPanel,
   renderFighterStrip,
   renderInspectionPanel,
+  renderPerceptionPanel,
   renderRoundMeta,
 } from "/static/panels.js";
 
@@ -92,6 +93,9 @@ const state = {
   dossierSlug: null,
   commentary: null,
   inspection: null,
+  perception: null,
+  perceptionDirty: false,
+  perceptionFilter: "all",
   detail: null,
   draftAnalysis: null,
   loadedSha: null,
@@ -160,12 +164,23 @@ function setDirty(flag) {
 }
 
 async function apiJson(url, opts = {}) {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
-    ...opts,
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, data };
+  try {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+      ...opts,
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      data: {
+        error: "network_error",
+        message: `无法连接 Boxing Studio 服务（${err?.message || "连接已断开"}），请重新启动 studio 服务后再刷新。`,
+      },
+    };
+  }
 }
 
 function computeSmartChainStages() {
@@ -246,6 +261,25 @@ async function loadFights(preserveSelection = true, forceDossier = false) {
 
   if (state.round != null) {
     await loadRound(state.slug, state.round);
+  } else {
+    state.detail = null;
+    state.draftAnalysis = null;
+    state.commentary = null;
+    state.inspection = null;
+    state.perception = null;
+    state.perceptionDirty = false;
+    setDirty(false);
+    renderStageBar();
+    renderStageDrawer();
+    renderTimeline();
+    renderLines();
+    renderCommentary();
+    renderInspection();
+    renderPerception();
+    renderVideo(false);
+    renderGallery();
+    renderReview();
+    updateTabBadges();
   }
 }
 
@@ -350,10 +384,11 @@ async function loadRound(slug, roundNum) {
   state.issueCursorKey = null;
 
   const base = `/api/fights/${encodeURIComponent(slug)}/rounds/${roundNum}`;
-  const [detRes, commRes, inspRes] = await Promise.all([
+  const [detRes, commRes, inspRes, percRes] = await Promise.all([
     apiJson(`${base}?layout=${encodeURIComponent(state.layout)}`),
     apiJson(`${base}/commentary`),
     apiJson(`${base}/inspection`),
+    apiJson(`${base}/perception`),
   ]);
   if (seq !== state.loadSeq) return;
 
@@ -364,10 +399,13 @@ async function loadRound(slug, roundNum) {
 
   state.commentary = commRes.ok ? commRes.data : null;
   state.inspection = inspRes.ok ? inspRes.data : null;
+  state.perception = percRes.ok ? percRes.data : null;
+  state.perceptionDirty = false;
 
   applyDetail(detRes.data, true);
   renderCommentary();
   renderInspection();
+  renderPerception();
   populateSlow8xPicker();
   updateTabBadges();
 
@@ -1319,17 +1357,35 @@ async function saveAnalysis() {
 
 /* ---------- Tabs ---------- */
 
+function renderPerception() {
+  const el = $("perceptionPanel");
+  if (!el) return;
+  el.innerHTML = renderPerceptionPanel(state.perception, {
+    round: state.round,
+    filter: state.perceptionFilter,
+    dirty: state.perceptionDirty,
+  });
+  const badge = $("badge-perception");
+  if (badge && state.perception && state.perception.summary) {
+    badge.textContent = `${state.perception.summary.verified}/${state.perception.summary.total}`;
+  }
+}
+
 function switchTab(tab) {
   state.activeTab = tab;
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   $("dossierPanel").style.display = tab === "dossier" ? "block" : "none";
   $("commentaryPanel").style.display = tab === "commentary" ? "block" : "none";
   $("inspectionPanel").style.display = tab === "inspection" ? "block" : "none";
+  if ($("perceptionPanel")) $("perceptionPanel").style.display = tab === "perception" ? "block" : "none";
   $("linesPanelWrap").style.display = tab === "lines" ? "block" : "none";
   $("jsonPanel").style.display = tab === "json" ? "block" : "none";
   $("lineFilters").style.display = tab === "lines" ? "flex" : "none";
   if (tab === "json" && state.draftAnalysis) {
     syncJsonArea();
+  }
+  if (tab === "perception") {
+    renderPerception();
   }
 }
 
@@ -1343,7 +1399,7 @@ $("fightSelect").addEventListener("change", () => {
   state.slug = $("fightSelect").value;
   state.round = null;
   state.selectedStage = null;
-  loadFights(true);
+  loadFights(true, true);
 });
 
 $("layoutSelect").addEventListener("change", () => {
@@ -1558,6 +1614,90 @@ $("linesPanel").addEventListener("click", (e) => {
     openSlow8x(btn.dataset.url, btn.dataset.label);
   }
 });
+
+if ($("perceptionPanel")) {
+  $("perceptionPanel").addEventListener("change", (e) => {
+    const el = e.target;
+    if (!el || !el.dataset || !el.dataset.pfield || !state.perception?.perception) return;
+    const idx = parseInt(el.dataset.idx, 10);
+    const ev = state.perception.perception.events[idx];
+    if (!ev) return;
+    ev[el.dataset.pfield] = el.value;
+    ev.source = "human";
+    ev.human_verified = true;
+    state.perceptionDirty = true;
+    state.perception.summary.verified = state.perception.perception.events.filter((x) => x.human_verified).length;
+    state.perception.summary.unverified = state.perception.perception.events.length - state.perception.summary.verified;
+    renderPerception();
+  });
+
+  $("perceptionPanel").addEventListener("click", async (e) => {
+    const fbtn = e.target.closest("[data-pfilter]");
+    if (fbtn) {
+      state.perceptionFilter = fbtn.dataset.pfilter;
+      renderPerception();
+      return;
+    }
+    const btn = e.target.closest("[data-paction]");
+    if (!btn || !state.perception?.perception) return;
+    const act = btn.dataset.paction;
+    if (act === "seek-slow") {
+      const sec = parseFloat(btn.dataset.sec);
+      seekVideo("source", sec);
+      const vid = $("videoPlayer");
+      if (vid) {
+        vid.playbackRate = 0.25;
+        vid.play().catch(() => {});
+      }
+    } else if (act === "play-skeleton") {
+      openSlow8x(btn.dataset.url, "骨骼与出拳轨迹成片");
+    } else if (act === "toggle-verify") {
+      const idx = parseInt(btn.dataset.idx, 10);
+      const ev = state.perception.perception.events[idx];
+      if (!ev) return;
+      ev.human_verified = !ev.human_verified;
+      if (ev.human_verified) ev.source = "human";
+      state.perceptionDirty = true;
+      state.perception.summary.verified = state.perception.perception.events.filter((x) => x.human_verified).length;
+      state.perception.summary.unverified = state.perception.perception.events.length - state.perception.summary.verified;
+      renderPerception();
+    } else if (act === "delete-ev") {
+      const idx = parseInt(btn.dataset.idx, 10);
+      state.perception.perception.events.splice(idx, 1);
+      state.perceptionDirty = true;
+      state.perception.summary.total = state.perception.perception.events.length;
+      state.perception.summary.verified = state.perception.perception.events.filter((x) => x.human_verified).length;
+      state.perception.summary.unverified = state.perception.summary.total - state.perception.summary.verified;
+      renderPerception();
+    } else if (act === "save-perc") {
+      const url = `/api/fights/${encodeURIComponent(state.slug)}/rounds/${state.round}/perception`;
+      const res = await apiJson(url, {
+        method: "PUT",
+        body: JSON.stringify({ perception: state.perception.perception }),
+      });
+      if (res.ok) {
+        state.perception = res.data;
+        state.perceptionDirty = false;
+        showBanner("ok", "感知标注已保存到 perception.json");
+        renderPerception();
+      } else {
+        showBanner("error", `保存失败：${esc(res.data.message || res.data.error)}`);
+      }
+    } else if (act === "export-eval") {
+      const onlyVerified = btn.dataset.onlyVerified === "1";
+      const url = `/api/fights/${encodeURIComponent(state.slug)}/rounds/${state.round}/perception/export-eval`;
+      const res = await apiJson(url, {
+        method: "POST",
+        body: JSON.stringify({ split: "dev", only_verified: onlyVerified }),
+      });
+      if (res.ok) {
+        showBanner("ok", `已导出 Eval v2：${esc(res.data.path)}（${res.data.num_events} 拳，hash=${esc(res.data.bundle_hash.slice(0, 12))}）`);
+      } else {
+        showBanner("error", `导出失败：${esc(res.data.message || res.data.error)}`);
+      }
+    }
+  });
+}
 
 // Raw JSON actions
 $("formatJsonBtn").addEventListener("click", () => {

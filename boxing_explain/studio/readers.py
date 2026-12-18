@@ -473,3 +473,48 @@ def load_round_inspection(
         "frame_groups": frame_groups,
         "hud_overlays": hud_overlays,
     }
+
+
+def load_round_perception_payload(paths: FightPaths, round_num: int) -> dict[str, Any]:
+    """加载单回合感知层 perception.json + 统计摘要 + 骨骼叠加成片路径（供 Studio 复核面板）。"""
+
+    from collections import Counter
+
+    from ..schemas import RoundPerception
+
+    pp = paths.round_perception(round_num)
+    poses_npz = paths.round_perception_cache(round_num) / "poses.npz"
+    skel_mp4 = paths.round_output(round_num, layout="landscape", skeleton_overlay=True)
+    skel_url = _media_url(skel_mp4, paths.root) if skel_mp4.is_file() else None
+
+    if not pp.is_file():
+        return {
+            "round": round_num,
+            "exists": False,
+            "has_poses": poses_npz.is_file(),
+            "skeleton_video_url": skel_url,
+            "perception": None,
+            "summary": {"total": 0, "verified": 0, "unverified": 0, "conflicts": 0, "by_subtype": {}},
+        }
+
+    perc = RoundPerception.model_validate_json(pp.read_text(encoding="utf-8"))
+    verified = sum(1 for e in perc.events if e.human_verified)
+    conflicts = sum(1 for e in perc.events if "conflict" in (e.notes or ""))
+    sub_counts = Counter(
+        e.lead_subtype if (e.hand_role == "lead" and e.punch_type == "straight") else f"{e.hand_role}_{e.punch_type}"
+        for e in perc.events
+    )
+    return {
+        "round": round_num,
+        "exists": True,
+        "has_poses": poses_npz.is_file(),
+        "skeleton_video_url": skel_url,
+        "perception": perc.model_dump(mode="json"),
+        "summary": {
+            "total": len(perc.events),
+            "verified": verified,
+            "unverified": len(perc.events) - verified,
+            "conflicts": conflicts,
+            "by_subtype": dict(sub_counts),
+        },
+    }

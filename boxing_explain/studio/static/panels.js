@@ -613,4 +613,122 @@ export function renderRoundMeta(draftAnalysis, ui = {}) {
   </details>`;
 }
 
+export function renderPerceptionPanel(payload, opts = {}) {
+  if (!payload || !payload.exists || !payload.perception) {
+    return `<div class="empty-box">本回合尚未生成 <code>perception.json</code>。<br>请先运行：<code>boxing-explain perceive &lt;slug&gt; --rounds ${esc(opts.round ?? 1)}</code></div>`;
+  }
+  const perc = payload.perception;
+  const sum = payload.summary || { total: 0, verified: 0, unverified: 0, conflicts: 0 };
+  const filter = opts.filter || "all";
+  const dirty = Boolean(opts.dirty);
+  const events = Array.isArray(perc.events) ? perc.events : [];
+  const names = perc.boxer_names || { boxer_A: "boxer_A", boxer_B: "boxer_B" };
+
+  const visibleEvents = events
+    .map((ev, idx) => ({ ev, idx }))
+    .filter(({ ev }) => {
+      if (filter === "unverified") return !ev.human_verified;
+      if (filter === "clear") return ev.visibility === "clear";
+      if (filter === "conflicts") return (ev.notes || "").includes("conflict");
+      return true;
+    });
+
+  const optHtml = (list, cur) =>
+    list
+      .map(([v, lbl]) => `<option value="${esc(v)}" ${cur === v ? "selected" : ""}>${esc(lbl)}</option>`)
+      .join("");
+
+  const roleOpts = [
+    ["lead", "前手 lead"],
+    ["rear", "后手 rear"],
+    ["unknown", "未知"],
+  ];
+  const typeOpts = [
+    ["straight", "直拳 straight"],
+    ["hook", "勾/摆 hook"],
+    ["uppercut", "上勾 uppercut"],
+    ["overhand", "重摆 overhand"],
+    ["unknown", "未定 unknown"],
+  ];
+  const subOpts = [
+    ["none", "无子类 none"],
+    ["jab_flick", "轻点刺 jab_flick"],
+    ["jab_power", "重刺·前手直拳 jab_power"],
+    ["jab_double", "双刺 jab_double"],
+    ["post", "伸臂顶架(非拳) post"],
+    ["paw", "前手拍挡 paw"],
+    ["feint", "前手虚晃 feint"],
+    ["unknown", "未知 unknown"],
+  ];
+  const outOpts = [
+    ["unknown", "未确认 unknown"],
+    ["landed", "命中 landed"],
+    ["blocked", "受阻/贴架 blocked"],
+    ["missed", "落空 missed"],
+  ];
+  const visOpts = [
+    ["clear", "清晰 clear"],
+    ["partial", "部分 partial"],
+    ["poor", "遮挡 poor"],
+  ];
+  const actorOpts = [
+    ["boxer_A", `A: ${(names.boxer_A || "boxer_A").split("(")[0].trim()}`],
+    ["boxer_B", `B: ${(names.boxer_B || "boxer_B").split("(")[0].trim()}`],
+  ];
+
+  const skelBtn = payload.skeleton_video_url
+    ? `<button data-paction="play-skeleton" data-url="${esc(payload.skeleton_video_url)}">播放骨骼轨迹成片</button>`
+    : "";
+
+  const rows = visibleEvents
+    .map(({ ev, idx }) => {
+      const verifiedCls = ev.human_verified ? "style='border-left:3px solid #22c55e;padding-left:8px;'" : "style='border-left:3px solid #64748b;padding-left:8px;'";
+      const t0 = (ev.onset_ms / 1000).toFixed(2);
+      const tPk = (ev.peak_ms / 1000).toFixed(2);
+      const t1 = (ev.end_ms / 1000).toFixed(2);
+      const noteHtml = ev.notes ? `<div class="muted-lbl" style="color:#f59e0b;">注：${esc(ev.notes)}</div>` : "";
+      return `<div class="insp-beat-card" ${verifiedCls} data-ev-idx="${idx}" style="margin-bottom:8px;padding:8px;border:1px solid rgba(255,255,255,0.08);border-radius:8px;background:rgba(255,255,255,0.02);">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
+          <strong>${esc(ev.event_id)}</strong>
+          <span class="time-lbl">${t0}s → <b>${tPk}s</b> → ${t1}s (驻留 ${ev.extension_dwell_ms}ms)</span>
+          <span class="tab-badge">${esc(ev.source)}${ev.human_verified ? " · 已复核" : ""}</span>
+          <button data-paction="seek-slow" data-sec="${Math.max(0, (ev.onset_ms - 250) / 1000).toFixed(3)}">0.25x 慢看</button>
+          <button data-paction="toggle-verify" data-idx="${idx}" class="${ev.human_verified ? "" : "primary"}">${ev.human_verified ? "取消确认" : "确认通过"}</button>
+          <button data-paction="delete-ev" data-idx="${idx}">删除误检</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <select data-pfield="actor" data-idx="${idx}">${optHtml(actorOpts, ev.actor)}</select>
+          <select data-pfield="hand_role" data-idx="${idx}">${optHtml(roleOpts, ev.hand_role)}</select>
+          <select data-pfield="punch_type" data-idx="${idx}">${optHtml(typeOpts, ev.punch_type)}</select>
+          <select data-pfield="lead_subtype" data-idx="${idx}">${optHtml(subOpts, ev.lead_subtype)}</select>
+          <select data-pfield="outcome" data-idx="${idx}">${optHtml(outOpts, ev.outcome)}</select>
+          <select data-pfield="visibility" data-idx="${idx}">${optHtml(visOpts, ev.visibility)}</select>
+        </div>
+        ${noteHtml}
+      </div>`;
+    })
+    .join("");
+
+  return `<div class="perc-panel">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+      <span class="tab-badge">总计 ${sum.total}</span>
+      <span class="tab-badge">已核验 ${sum.verified}</span>
+      <span class="tab-badge">待复核 ${sum.unverified}</span>
+      <span class="tab-badge">冲突 ${sum.conflicts}</span>
+      <span style="flex:1"></span>
+      ${skelBtn}
+      <button data-paction="save-perc" class="primary" ${dirty ? "" : "disabled"}>保存感知标注</button>
+      <button data-paction="export-eval" data-only-verified="1">导出已核验 Eval v2</button>
+      <button data-paction="export-eval" data-only-verified="0">导出全量 Eval v2</button>
+    </div>
+    <div class="filter-bar" style="margin-bottom:10px;display:flex;gap:6px;">
+      <button class="filter-pill ${filter === "all" ? "active" : ""}" data-pfilter="all">全部 (${events.length})</button>
+      <button class="filter-pill ${filter === "unverified" ? "active" : ""}" data-pfilter="unverified">待复核 (${sum.unverified})</button>
+      <button class="filter-pill ${filter === "clear" ? "active" : ""}" data-pfilter="clear">清晰</button>
+      <button class="filter-pill ${filter === "conflicts" ? "active" : ""}" data-pfilter="conflicts">规则/模型冲突 (${sum.conflicts})</button>
+    </div>
+    <div id="percEventList">${rows || '<div class="empty-box">当前筛选条件下无事件</div>'}</div>
+  </div>`;
+}
+
 export { HAND_LABELS, POWER_LABELS };

@@ -25,12 +25,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 from pydantic import BaseModel, Field, ValidationError
 
 from ..artifacts import model_fingerprint
+from ..eval_v2 import compute_v2_bundle_hash, export_perception_to_eval_v2_case, save_v2_cases
 from ..pipeline import FightPaths
-from ..schemas import RoundAnalysis
+from ..schemas import RoundAnalysis, RoundPerception
 from .readers import (
     load_fight_dossier,
     load_round_commentary,
     load_round_inspection,
+    load_round_perception_payload,
 )
 from .status import (
     StageId,
@@ -508,6 +510,17 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, load_round_inspection(paths, round_num))
                 return
 
+            m_perc = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)/perception$", path)
+            if m_perc:
+                slug = _safe_slug(unquote(m_perc.group(1)))
+                round_num = int(m_perc.group(2))
+                paths = FightPaths(slug=slug, root=self.ctx.root)
+                if not paths.fight_dir.exists():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "fight_not_found"})
+                    return
+                self._send_json(HTTPStatus.OK, load_round_perception_payload(paths, round_num))
+                return
+
             m_round = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)$", path)
             if m_round:
                 slug = _safe_slug(unquote(m_round.group(1)))
@@ -546,8 +559,64 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     def do_PUT(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         qs = parse_qs(parsed.query)
+        m_perc = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)/perception$", parsed.path)
+        if m_perc:
+            try:
+                slug = _safe_slug(unquote(m_perc.group(1)))
+                round_num = int(m_perc.group(2))
+                body = self._read_json_body()
+                raw_perc = body.get("perception") if isinstance(body.get("perception"), dict) else body
+                try:
+                    validated_p = RoundPerception.model_validate(raw_perc)
+                except ValidationError as exc:
+                    self._send_json(
+                        HTTPStatus.UNPROCESSABLE_ENTITY,
+                        {"error": "validation_error", "message": "perception.json 校验失败", "details": exc.errors()},
+                    )
+                    return
+                paths = FightPaths(slug=slug, root=self.ctx.root)
+                pp = paths.round_perception(round_num)
+                with self.ctx.round_lock(slug, round_num):
+                    _atomic_write_text(pp, validated_p.model_dump_json(indent=2) + "\n")
+                self._send_json(HTTPStatus.OK, load_round_perception_payload(paths, round_num))
+            except (ValueError, json.JSONDecodeError) as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "bad_request", "message": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "internal_error", "message": str(exc)})
+            return
+
         m_ana = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)/analysis$", parsed.path)
         if not m_ana:
+            m_exp = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)/perception/export-eval$", parsed.path)
+            if m_exp:
+                slug = _safe_slug(unquote(m_exp.group(1)))
+                round_num = int(m_exp.group(2))
+                body = self._read_json_body() if int(self.headers.get("Content-Length") or "0") > 0 else {}
+                split = "test" if body.get("split") == "test" else "dev"
+                only_verified = bool(body.get("only_verified", False))
+                paths = FightPaths(slug=slug, root=self.ctx.root)
+                pp = paths.round_perception(round_num)
+                if not pp.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "perception_not_found"})
+                    return
+                perc = RoundPerception.model_validate_json(pp.read_text(encoding="utf-8"))
+                case = export_perception_to_eval_v2_case(
+                    perc, fight_slug=slug, split=split, only_verified=only_verified
+                )
+                out_path = self.ctx.root / "eval" / "datasets" / "v2" / f"{slug}_r{round_num:02d}_{split}.jsonl"
+                save_v2_cases([case], out_path)
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "path": str(out_path.relative_to(self.ctx.root)),
+                        "case_id": case.case_id,
+                        "num_events": len(case.events),
+                        "bundle_hash": compute_v2_bundle_hash([case]),
+                    },
+                )
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
             return
         try:
@@ -714,6 +783,36 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                         "exit_code": proc.returncode,
                         "output": (proc.stdout + proc.stderr).strip(),
                         "detail": detail,
+                    },
+                )
+                return
+
+            m_exp = re.match(r"^/api/fights/([^/]+)/rounds/(\d+)/perception/export-eval$", parsed.path)
+            if m_exp:
+                slug = _safe_slug(unquote(m_exp.group(1)))
+                round_num = int(m_exp.group(2))
+                body = self._read_json_body() if int(self.headers.get("Content-Length") or "0") > 0 else {}
+                split = "test" if body.get("split") == "test" else "dev"
+                only_verified = bool(body.get("only_verified", False))
+                paths = FightPaths(slug=slug, root=self.ctx.root)
+                pp = paths.round_perception(round_num)
+                if not pp.is_file():
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "perception_not_found"})
+                    return
+                perc = RoundPerception.model_validate_json(pp.read_text(encoding="utf-8"))
+                case = export_perception_to_eval_v2_case(
+                    perc, fight_slug=slug, split=split, only_verified=only_verified
+                )
+                out_path = self.ctx.root / "eval" / "datasets" / "v2" / f"{slug}_r{round_num:02d}_{split}.jsonl"
+                save_v2_cases([case], out_path)
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "path": str(out_path.relative_to(self.ctx.root)),
+                        "case_id": case.case_id,
+                        "num_events": len(case.events),
+                        "bundle_hash": compute_v2_bundle_hash([case]),
                     },
                 )
                 return

@@ -20,6 +20,7 @@ from .schemas import (
     NarrationManifest,
     Round,
     RoundAnalysis,
+    RoundPerception,
     RoundPhysicalFacts,
     Segmentation,
     TimelinePlan,
@@ -65,14 +66,28 @@ class FightPaths:
     def round_analysis(self, round_num: int) -> Path:
         return self.round_dir_meta(round_num) / "analysis.json"
 
+    def round_perception(self, round_num: int) -> Path:
+        return self.round_dir_meta(round_num) / "perception.json"
+
     def round_commentary_notes(self, round_num: int) -> Path:
         return self.round_dir_meta(round_num) / "commentary_notes.json"
 
     def round_cache(self, round_num: int) -> Path:
         return self.cache_dir / f"round_{round_num:02d}"
 
-    def round_output(self, round_num: int, layout: str = "landscape") -> Path:
+    def round_perception_cache(self, round_num: int) -> Path:
+        return self.round_cache(round_num) / "perception"
+
+    def round_output(
+        self,
+        round_num: int,
+        layout: str = "landscape",
+        *,
+        skeleton_overlay: bool = False,
+    ) -> Path:
         suffix = "_vertical" if layout == "vertical" else ""
+        if skeleton_overlay:
+            suffix += "_skeleton"
         return self.output_dir / f"round_{round_num:02d}{suffix}.mp4"
 
     def round_render_cache(self, round_num: int, layout: str = "landscape") -> Path:
@@ -120,6 +135,16 @@ class FightPaths:
             if cdata.get("match_title"):
                 return str(cdata["match_title"])
         return self.slug
+
+    def vertical_subtitle(self, round_num: int) -> str:
+        if self.fight_meta.exists():
+            fdata = json.loads(self.fight_meta.read_text(encoding="utf-8"))
+            rinfo = fdata.get("rounds", {}).get(f"round_{round_num:02d}", {})
+            if isinstance(rinfo, dict) and rinfo.get("vertical_subtitle"):
+                return str(rinfo["vertical_subtitle"])
+            if fdata.get("vertical_subtitle"):
+                return str(fdata["vertical_subtitle"])
+        return ""
 
     def resolve_voice_clone(self, round_num: int) -> tuple[Path | None, str | None, str | None]:
         """若 fight.json 配置了克隆音色（如 qwen3_base:funny_uncle_clone），自动解析 ref_audio 与 ref_text。"""
@@ -172,6 +197,56 @@ def load_round_analysis(paths: FightPaths, round_num: int) -> RoundAnalysis:
     if not p.exists():
         raise FileNotFoundError(f"缺少第 {round_num} 回合脚本: {p}")
     return RoundAnalysis.model_validate_json(p.read_text(encoding="utf-8"))
+
+
+def load_round_perception(paths: FightPaths, round_num: int) -> RoundPerception | None:
+    p = paths.round_perception(round_num)
+    if not p.exists():
+        return None
+    return RoundPerception.model_validate_json(p.read_text(encoding="utf-8"))
+
+
+def stage_perceive(
+    paths: FightPaths,
+    round_num: int,
+    *,
+    pose_mode: str = "balanced",
+    device: str = "cpu",
+    action_model_path: Path | None = None,
+    use_cache_poses: bool = True,
+    log: Callable[[str], None] = print,
+) -> RoundPerception:
+    """运行确定性感知层（M1 追踪 → M2 Halpe-26 姿态 → M3 站架 → M4 出拳事件 → M5/M6）。"""
+
+    from .perception.run import perceive_round
+
+    seg = load_segmentation(paths)
+    r_obj = next((r for r in seg.rounds if r.number == round_num), None)
+    if r_obj is None:
+        raise ValueError(f"segmentation.json 中不存在第 {round_num} 回合")
+    video, time_offset = paths.resolve_round_video(round_num)
+    resolved_model = action_model_path
+    if resolved_model is None:
+        for cand in ("skeleton_action_v2.npz", "skeleton_action_v1.npz"):
+            p_cand = paths.root / "cache" / "models" / cand
+            if p_cand.exists():
+                resolved_model = p_cand
+                break
+    return perceive_round(
+        video,
+        round_number=round_num,
+        start_s=float(r_obj.start),
+        end_s=float(r_obj.end),
+        fighters=seg.fighters,
+        out_perception_json=paths.round_perception(round_num),
+        cache_perception_dir=paths.round_perception_cache(round_num),
+        time_offset_s=time_offset,
+        pose_mode=pose_mode,
+        device=device,
+        action_model_path=resolved_model,
+        use_cache_poses=use_cache_poses,
+        log=log,
+    )
 
 
 def stage_fetch(
@@ -302,13 +377,17 @@ def stage_lint(
     round_num: int,
     *,
     check_cuts: bool = True,
+    use_perception: bool = True,
     log: Callable[[str], None] = print,
 ) -> list:
     analysis = load_round_analysis(paths, round_num)
     facts = load_round_facts(paths.round_cache(round_num))
-    issues = lint_analysis(analysis, facts=facts)
+    perception = load_round_perception(paths, round_num) if use_perception else None
+    issues = lint_analysis(analysis, facts=facts, perception=perception)
     if facts is not None:
         log(f"[lint] 已加载实测物理事实 → {paths.round_cache(round_num) / 'facts' / 'facts.json'}")
+    if perception is not None:
+        log(f"[lint] 已加载感知层事件 → {paths.round_perception(round_num)}（{len(perception.events)} 个事件）")
     if check_cuts:
         try:
             video, time_offset = paths.resolve_round_video(round_num)
@@ -399,6 +478,7 @@ def stage_render(
     round_num: int,
     *,
     layout: str = "landscape",
+    skeleton_overlay: bool = False,
     log: Callable[[str], None] = print,
 ) -> Path:
     _require_lint(paths, round_num)
@@ -416,18 +496,41 @@ def stage_render(
         keys = [f.key for f in [*plan.overflow_fixes, *plan.timing_fixes]]
         raise RuntimeError(f"渲染前时间轴门禁失败：{', '.join(keys + plan.blocking_errors)}；请精简台词并重跑 tts/plan")
     out_mp4 = paths.round_output(round_num, layout=layout)
-    return render_round(
+    rendered = render_round(
         video=video,
         analysis=analysis,
         round_dir=rc,
         out_video=out_mp4,
         match_title=paths.match_title(),
         layout=layout,
+        vertical_subtitle=paths.vertical_subtitle(round_num),
         time_offset=time_offset,
         manifest=manifest,
         plan=plan,
         log=log,
     )
+    if skeleton_overlay:
+        perception = load_round_perception(paths, round_num)
+        poses_npz = paths.round_perception_cache(round_num) / "poses.npz"
+        edit_map_p = paths.round_render_cache(round_num, layout=layout) / "edit_map.json"
+        if perception is None or not poses_npz.exists():
+            raise FileNotFoundError(
+                f"请求叠加骨骼与出拳轨迹，但缺少感知层产物：{paths.round_perception(round_num)} 或 {poses_npz}；请先执行 perceive"
+            )
+        from .perception.overlay import render_round_with_skeleton_overlay
+
+        skel_out = paths.round_output(round_num, layout=layout, skeleton_overlay=True)
+        return render_round_with_skeleton_overlay(
+            rendered,
+            skel_out,
+            edit_map_path=edit_map_p,
+            poses_npz=poses_npz,
+            perception=perception,
+            analysis=analysis,
+            layout=layout,
+            log=log,
+        )
+    return rendered
 
 
 def stage_audit(
