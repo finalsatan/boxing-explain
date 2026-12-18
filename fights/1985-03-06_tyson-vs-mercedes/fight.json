@@ -1,0 +1,21 @@
+{
+  "slug": "1985-03-06_tyson-vs-mercedes",
+  "title": "泰森职业首秀 vs 梅塞德斯",
+  "vertical_subtitle": "比赛解析",
+  "date": "1985-03-06",
+  "weight_class": "重量级 (Heavyweight)",
+  "youtube_id": "9Rb7ekZGmJI",
+  "youtube_url": "https://www.youtube.com/watch?v=9Rb7ekZGmJI",
+  "uploader": "Mike Tyson Fights",
+  "tts_voice": "qwen3_base:funny_uncle_clone",
+  "rounds": {
+    "round_01": {
+      "status": "completed",
+      "source_clip_offset": 0.0,
+      "range_seconds": [55.0, 210.5],
+      "tts_voice": "qwen3_base:funny_uncle_clone",
+      "output": "output/1985-03-06_tyson-vs-mercedes/round_01.mp4",
+      "output_vertical": "output/1985-03-06_tyson-vs-mercedes/round_01_vertical.mp4"
+    }
+  }
+}

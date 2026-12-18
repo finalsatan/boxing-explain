@@ -1,0 +1,28 @@
+{
+  "round": 1,
+  "commentators": [],
+  "status": "limited_secondary_subtitles",
+  "source_url": "https://www.youtube.com/watch?v=AB_3kSrX8C0",
+  "selected_source_subtitle_status": "HTTP 429，未取得选定上传的字幕。使用备选上传的原英文自动字幕作为参考，时间不可直接迁移。",
+  "notes": [
+    {
+      "t": 73.7,
+      "timeline_basis": "AB_3kSrX8C0 upload seconds",
+      "type": "expert_take",
+      "speaker": "身份未核实",
+      "raw_gist": "Commentary describes relatively few jabs, close-range work and repeated hooks to head and body.",
+      "chinese_chat_angle": "原解说注意到泰森靠近之后连续进攻。仅作为观察方向，不用作具体拳种或命中证据。",
+      "verified_on_video": false
+    },
+    {
+      "t": 25.2,
+      "timeline_basis": "AB_3kSrX8C0 upload seconds",
+      "type": "expert_take",
+      "speaker": "身份未核实",
+      "raw_gist": "Commentary recalls losses to Henry Tillman in Olympic qualification and then speculates about a possible Olympic gold.",
+      "chinese_chat_angle": "奥运夺金反事实属于解说员看法，本片不采用。",
+      "verified_on_video": false
+    }
+  ],
+  "audio_listened": false
+}

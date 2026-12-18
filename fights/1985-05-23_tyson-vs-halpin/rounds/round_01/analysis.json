@@ -1,0 +1,543 @@
+{
+  "number": 1,
+  "start": 141.5,
+  "end": 322.0,
+  "round_theme": "十八岁泰森沉脚跟试探：下潜击腹对阵老将刺拳",
+  "visual_style": "classic",
+  "summary": "1985年5月泰森第三场职业赛第一回合，边角刻意要求十八岁、体重二百一十二磅的泰森放慢节奏，不再像前两场那样一开铃就踮脚猛冲，而是沉下脚跟用下潜击腹和重直线拳磨耗二十八场经验的老将哈尔平；哈尔平靠严密高位抱架和零星上步前手刺拳周旋，成功成为首位听见第一回合结束铃声的对手。",
+  "edge": "泰森占优，近身击腹密度、下潜压迫与后手直拳推进明显压制对手，但哈尔平也抽冷子打出过规范的前手刺拳。",
+  "intro_narration": "第一回合开打。1985年5月阿尔巴尼，穿白短裤的是十八岁泰森，职业第三战，体重二百一十二磅，是他生涯最轻的一回。",
+  "outro_narration": "第一回合三分钟完整聊完了。老将哈尔平靠严密抱架和零星刺拳，成了泰森职业赛首位撑过第一回合的对手。不过泰森沉下脚跟练出的下潜击腹和直线重拳，已经把后程的体能消耗埋好了伏笔。屏幕上这四条小要点，下次去拳馆打靶可以照着练一练。",
+  "lessons": [
+    "下潜击腹先压低重心，再抬头补前手重刺封住对手视线",
+    "躲前手轻刺时屈膝潜过拳线，顺势钻进近身打躯干",
+    "后手直拳靠脚跟稳扎转胯送肩，绝不是前手轻点测距",
+    "打前手重刺击腹时脑袋偏离中线，打完双拳立刻回护下巴"
+  ],
+  "moments": [
+    {
+      "category": "body_work",
+      "title": "下潜勾腹接前手重刺压抱架",
+      "start": 161.3,
+      "end": 163.2,
+      "key_time": 162.63,
+      "actor": "迈克·泰森",
+      "techniques": [
+        "下潜降重心",
+        "后手击腹勾拳",
+        "前手重刺压抱架"
+      ],
+      "narration": "先看开局这次典型的上下变线。泰森先屈膝下潜贴进内围，右手短勾往哈尔平肋下砸了一记，把老将的注意力往下扯；下一拍抬头立刻跟上一记笔直的前手重刺顶在抱架上，把对手整个人推退两步。",
+      "teaching_point": "先沉重心勾腹扯低注意，再抬头前手重刺压退对手",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "哈尔平近身习惯把双拳端在高位护头，中段肋部短暂留出角度。",
+      "practical_drill": "打沙包练下潜接一二变线，低位击腹后起身顺势送出直线前手，手别掉下巴。",
+      "evidence_refs": [
+        "12fps:161.40-163.10s",
+        "perception:R01-E0065",
+        "perception:R01-E0066",
+        "perception:R01-D0070",
+        "kb-rear-hook-001",
+        "kb-power-jab-001"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "M1-F01",
+          "start_ms": 161450,
+          "end_ms": 162480,
+          "feet_visible": "visible",
+          "summary": "泰森屈膝下潜近身，后手短勾打向哈尔平肋腹（12fps 核验 + R01-E0065）"
+        },
+        {
+          "fact_id": "M1-F02",
+          "start_ms": 162520,
+          "end_ms": 162880,
+          "feet_visible": "visible",
+          "summary": "泰森抬头跟进左手前手重刺顶在哈尔平高位抱架上（12fps 核验 + R01-E0066）"
+        }
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 161.4,
+          "end": 162.5,
+          "text": "泰森屈膝下潜，后手短勾砸进肋下。",
+          "actor": "迈克·泰森",
+          "hand": "right",
+          "hand_role": "rear",
+          "punch_type": "hook",
+          "lead_subtype": "none",
+          "power_level": "heavy_power",
+          "torso_view": "side_profile",
+          "stationary_guard_hand": "left",
+          "hand_verified": true,
+          "feet_visible": "visible",
+          "fact_ids": ["M1-F01"],
+          "event_ids": ["R01-E0065"]
+        },
+        {
+          "mode": "slow",
+          "start": 162.5,
+          "end": 162.9,
+          "text": "抬头补前手重刺，顶退抱架。",
+          "actor": "迈克·泰森",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "straight",
+          "lead_subtype": "jab_power",
+          "power_level": "crisp_snap",
+          "torso_view": "side_profile",
+          "stationary_guard_hand": "right",
+          "hand_verified": true,
+          "feet_visible": "visible",
+          "fact_ids": ["M1-F02"],
+          "event_ids": ["R01-E0066"]
+        },
+        {
+          "mode": "freeze",
+          "start": 162.63,
+          "text": "一低一高衔接极顺。",
+          "actor": "迈克·泰森",
+          "hand": "none",
+          "power_level": "defense_move",
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "fact_ids": ["M1-F02"],
+          "show_teaching_point": true
+        }
+      ]
+    },
+    {
+      "category": "defense",
+      "title": "潜过老将轻刺钻身打躯干",
+      "start": 180.7,
+      "end": 182.05,
+      "key_time": 181.23,
+      "actor": "迈克·泰森",
+      "techniques": [
+        "前手轻刺控距",
+        "下潜摇避",
+        "近身躯干压迫"
+      ],
+      "narration": "这个近景太清楚了，不用放大直接看细节。哈尔平先点出一记标准左手轻刺想把距离拉开，泰森压根不往后躲，膝盖一弯直接从刺拳底下钻过去，瞬间贴到怀里猛攻躯干，把老将的高位抱架彻底扯散。",
+      "teaching_point": "屈膝潜过前手轻刺轨道，瞬间抢进近身攻击躯干",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "哈尔平习惯用直来直去的前手轻刺测距，给躲闪型拳手留出了下潜通道。",
+      "practical_drill": "让同伴出单发前手轻刺，练屈膝下潜让拳从头顶擦过，眼睛始终盯住对方胸口。",
+      "evidence_refs": [
+        "12fps:180.73-182.03s",
+        "perception:R01-E0101B",
+        "kb-jab-001",
+        "kb-duck-roll-001"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "M2-F01",
+          "start_ms": 180800,
+          "end_ms": 181230,
+          "feet_visible": "not_visible",
+          "summary": "哈尔平打出左手前手轻刺，泰森屈膝压低头部从拳线下方潜过（12fps 核验 + R01-E0101B）"
+        },
+        {
+          "fact_id": "M2-F02",
+          "start_ms": 181250,
+          "end_ms": 181800,
+          "feet_visible": "not_visible",
+          "summary": "泰森下潜后贴近内围，趁哈尔平双拳高架挤压其躯干中段（12fps 核验）"
+        }
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 180.75,
+          "end": 181.23,
+          "text": "哈尔平出左手轻刺，泰森屈膝潜过。",
+          "actor": "唐·哈尔平",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "straight",
+          "lead_subtype": "jab_flick",
+          "power_level": "light_probe",
+          "torso_view": "side_profile",
+          "stationary_guard_hand": "right",
+          "hand_verified": true,
+          "feet_visible": "not_visible",
+          "fact_ids": ["M2-F01"],
+          "event_ids": ["R01-E0101B"]
+        },
+        {
+          "mode": "slow",
+          "start": 181.23,
+          "end": 181.83,
+          "text": "钻进内围，紧贴躯干施压。",
+          "actor": "迈克·泰森",
+          "hand": "none",
+          "power_level": "defense_move",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "neither",
+          "hand_verified": true,
+          "feet_visible": "not_visible",
+          "fact_ids": ["M2-F02"]
+        },
+        {
+          "mode": "freeze",
+          "start": 181.23,
+          "text": "拳套擦头顶飞空。",
+          "actor": "迈克·泰森",
+          "hand": "none",
+          "power_level": "defense_move",
+          "claim_kind": "observation",
+          "feet_visible": "not_visible",
+          "fact_ids": ["M2-F01"],
+          "show_teaching_point": true
+        }
+      ]
+    },
+    {
+      "category": "offense",
+      "title": "稳踩脚跟打后手直拳强压",
+      "start": 218.5,
+      "end": 220.0,
+      "key_time": 219.5,
+      "actor": "迈克·泰森",
+      "techniques": [
+        "稳脚跟站位",
+        "后手直拳",
+        "高位抱架格挡"
+      ],
+      "narration": "这一下能清楚看出后手直拳的穿透力。泰森稳稳踩住脚跟，护颌手贴紧脸颊，靠转胯送肩打出一记满伸的右手后手直拳，哪怕打在哈尔平双拳抱架上，照样把老将顶得连退半步。",
+      "teaching_point": "后手直拳靠转胯送肩发力，穿透力远超轻点测距",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "本场泰森按边角部署放慢节奏、沉稳踩实脚跟，先读准老将抱架位置再发力。",
+      "practical_drill": "对镜慢练后手直拳，体会后脚蹬转带出右手直线穿透，另一侧护手全程贴住脸颊。",
+      "evidence_refs": [
+        "12fps:218.50-219.90s",
+        "perception:R01-E0212",
+        "kb-cross-001",
+        "kb-cross-distance-001",
+        "kb-high-guard-001"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "M3-F01",
+          "start_ms": 218600,
+          "end_ms": 219500,
+          "feet_visible": "visible",
+          "summary": "泰森稳踩脚跟、转胯送出满伸右手后手直拳（12fps 核验 + R01-E0212）"
+        },
+        {
+          "fact_id": "M3-F02",
+          "start_ms": 219520,
+          "end_ms": 219900,
+          "feet_visible": "visible",
+          "summary": "哈尔平双手高位抱架格挡后整个人后退半步卸力（12fps 核验）"
+        }
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 218.55,
+          "end": 219.5,
+          "text": "泰森踩实脚跟，转胯送出右手后手直拳。",
+          "actor": "迈克·泰森",
+          "hand": "right",
+          "hand_role": "rear",
+          "punch_type": "straight",
+          "lead_subtype": "none",
+          "power_level": "heavy_power",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "left",
+          "hand_verified": true,
+          "feet_visible": "visible",
+          "fact_ids": ["M3-F01"],
+          "event_ids": ["R01-E0212"]
+        },
+        {
+          "mode": "slow",
+          "start": 219.5,
+          "end": 219.95,
+          "text": "哈尔平高抱架硬扛，脚下退了半步。",
+          "actor": "唐·哈尔平",
+          "hand": "both",
+          "power_level": "defense_move",
+          "torso_view": "side_profile",
+          "stationary_guard_hand": "neither",
+          "hand_verified": true,
+          "feet_visible": "visible",
+          "fact_ids": ["M3-F02"]
+        },
+        {
+          "mode": "freeze",
+          "start": 219.5,
+          "text": "后手直拳满伸送肩。",
+          "actor": "迈克·泰森",
+          "hand": "right",
+          "hand_role": "rear",
+          "punch_type": "straight",
+          "lead_subtype": "none",
+          "power_level": "heavy_power",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "left",
+          "hand_verified": true,
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "fact_ids": ["M3-F01"],
+          "event_ids": ["R01-E0212"],
+          "show_teaching_point": true
+        }
+      ]
+    },
+    {
+      "category": "body_work",
+      "title": "达马托低位前扑重刺击腹",
+      "start": 269.8,
+      "end": 271.3,
+      "key_time": 270.6,
+      "actor": "迈克·泰森",
+      "techniques": [
+        "大幅降重心",
+        "前手重刺击腹",
+        "偏头避中线"
+      ],
+      "narration": "这一下堪称本回合最教科书的镜头。泰森先在正前方端好双手高抱架，下一秒突然大幅屈膝下沉、顺带把头偏到一侧，前脚跨步把一记笔直的左手前手重刺直接捅进哈尔平中段，打完瞬间回弹护好下巴。",
+      "teaching_point": "打前手重刺击腹先降重心偏头，再蹬步把力贯进中段",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "哈尔平一直严密守住头部，对突然变低层级的直线击腹来不及降肘封堵。",
+      "practical_drill": "练击腹前手重刺切忌只弯腰低头，必须屈膝把肩降到对手腰线高度，头自然偏出中线。",
+      "evidence_refs": [
+        "12fps:269.90-271.20s",
+        "perception:R01-E0311",
+        "perception:R01-D0363",
+        "kb-power-jab-001",
+        "kb-jab-distance-001"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "M4-F01",
+          "start_ms": 270000,
+          "end_ms": 270620,
+          "feet_visible": "visible",
+          "summary": "泰森大幅屈膝下沉偏头，前脚跨步送出左手前手重刺击腹（12fps 核验 + R01-E0311 + R01-D0363）"
+        },
+        {
+          "fact_id": "M4-F02",
+          "start_ms": 270650,
+          "end_ms": 271120,
+          "feet_visible": "visible",
+          "summary": "泰森打完立即回弹归位，双拳重新收高至眉骨护颌（12fps 核验）"
+        }
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 269.95,
+          "end": 270.65,
+          "text": "泰森猛沉重心，左手前手重刺捅进腹部。",
+          "actor": "迈克·泰森",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "straight",
+          "lead_subtype": "jab_power",
+          "power_level": "heavy_power",
+          "torso_view": "chest_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true,
+          "feet_visible": "visible",
+          "fact_ids": ["M4-F01"],
+          "event_ids": ["R01-E0311"]
+        },
+        {
+          "mode": "slow",
+          "start": 270.62,
+          "end": 271.15,
+          "text": "打完立刻回弹，双拳重新护脸。",
+          "actor": "迈克·泰森",
+          "hand": "both",
+          "power_level": "defense_move",
+          "torso_view": "chest_visible",
+          "stationary_guard_hand": "neither",
+          "hand_verified": true,
+          "feet_visible": "visible",
+          "fact_ids": ["M4-F02"]
+        },
+        {
+          "mode": "freeze",
+          "start": 270.6,
+          "text": "左手击腹头偏中线。",
+          "actor": "迈克·泰森",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "straight",
+          "lead_subtype": "jab_power",
+          "power_level": "heavy_power",
+          "torso_view": "chest_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true,
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "fact_ids": ["M4-F01"],
+          "event_ids": ["R01-E0311"],
+          "show_teaching_point": true
+        }
+      ]
+    },
+    {
+      "category": "counter",
+      "title": "老将上步重刺试探遭贴身化解",
+      "start": 304.9,
+      "end": 306.7,
+      "key_time": 305.5,
+      "actor": "唐·哈尔平",
+      "techniques": [
+        "上步前手重刺",
+        "迎击贴身压制",
+        "内围缠抱化解"
+      ],
+      "narration": "快到回合末了，老将哈尔平也打出一记很有质量的反击。他前脚蹬步送出一记笔直的左手前手重刺抢先发难，但泰森反应极快，几乎同步迎着来拳往前压进，贴身把对手的后续进攻直接憋死在怀里。",
+      "teaching_point": "面对上步前手重刺别一味后退，迎步贴身能消解发力空间",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "回合尾声哈尔平抓住泰森短暂站直的空档，果断跨步前手重刺抢点。",
+      "practical_drill": "上步打前手重刺时护颌手必须紧贴下巴，否则对手迎步顶进内围会非常被动。",
+      "evidence_refs": [
+        "12fps:305.00-306.70s",
+        "perception:R01-E0400",
+        "kb-power-jab-001",
+        "kb-high-guard-001"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "M5-F01",
+          "start_ms": 305050,
+          "end_ms": 305530,
+          "feet_visible": "visible",
+          "summary": "哈尔平前脚跨步送出笔直的左手前手重刺（12fps 核验 + R01-E0400）"
+        },
+        {
+          "fact_id": "M5-F02",
+          "start_ms": 305550,
+          "end_ms": 306320,
+          "feet_visible": "visible",
+          "summary": "泰森迎步顶进内围贴身缠抱，消解对手后续出拳空间（12fps 核验）"
+        }
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 305.0,
+          "end": 305.55,
+          "text": "哈尔平跨步送出左手前手重刺抢点。",
+          "actor": "唐·哈尔平",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "straight",
+          "lead_subtype": "jab_power",
+          "power_level": "crisp_snap",
+          "torso_view": "chest_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true,
+          "feet_visible": "visible",
+          "fact_ids": ["M5-F01"],
+          "event_ids": ["R01-E0400"]
+        },
+        {
+          "mode": "slow",
+          "start": 305.53,
+          "end": 306.35,
+          "text": "泰森迎步顶进内围，挤没发力空间。",
+          "actor": "迈克·泰森",
+          "hand": "none",
+          "power_level": "defense_move",
+          "torso_view": "back_visible",
+          "stationary_guard_hand": "neither",
+          "hand_verified": true,
+          "feet_visible": "visible",
+          "fact_ids": ["M5-F02"]
+        },
+        {
+          "mode": "freeze",
+          "start": 305.5,
+          "text": "上步前手重刺极直。",
+          "actor": "唐·哈尔平",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "straight",
+          "lead_subtype": "jab_power",
+          "power_level": "crisp_snap",
+          "torso_view": "chest_visible",
+          "stationary_guard_hand": "right",
+          "hand_verified": true,
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "fact_ids": ["M5-F01"],
+          "event_ids": ["R01-E0400"],
+          "show_teaching_point": true
+        }
+      ]
+    }
+  ],
+  "commentary": [
+    {
+      "start": 142.0,
+      "text": "第一回合开打。1985年5月阿尔巴尼，白短裤的是十八岁泰森，蓝短裤老将哈尔平已打快三十场，开局泰森就习惯前手轻探往近身钻。"
+    },
+    {
+      "start": 164.5,
+      "text": "回到比赛。哈尔平这抱架收得很紧，单记击腹很难立刻放倒老将，但往肋下砸的重击都在悄悄抽干后程体能。",
+      "stat_card": {
+        "title": "赛前档案对比 · 1985-05-23",
+        "left_label": "迈克·泰森 (白短裤)",
+        "left_value": "2-0 (2 KO)",
+        "right_label": "唐·哈尔平 (蓝短裤)",
+        "right_value": "28场老将",
+        "subtitle": "18岁泰森职业第3战 · 同重212磅"
+      }
+    },
+    {
+      "start": 184.0,
+      "text": "刚才那下近身钻打非常典型。原解说也聊到，今晚两人都是正架，边角暂时没急着给十八岁的新秀安排反架对手。"
+    },
+    {
+      "start": 200.5,
+      "text": "留意泰森的脚下节奏，跟前两场一开铃就踮脚狂冲完全不同，今天他明显沉在脚跟上，像是达马托特意叮嘱他多看破绽。"
+    },
+    {
+      "start": 222.0,
+      "text": "回到场上。泰森靠连续压迫把哈尔平往中圈外赶，不过老将不急不躁，近身顺手抱住就能把泰森的连击节奏掐断。"
+    },
+    {
+      "start": 238.5,
+      "text": "中段这一分多钟最能体现老油条的价值，哈尔平用贴身缠抱和严密高抱架，逼着泰森学会在多回合里分配体能。"
+    },
+    {
+      "start": 254.0,
+      "text": "裁判把两人分开后，泰森重新摆好经典的双手护颌高位抱架，耐心找机会准备再次下潜打身体。"
+    },
+    {
+      "start": 273.5,
+      "text": "回到最后五十秒。刚才那记低位前手重刺击腹太利落了，现在连原解说都在感叹，哈尔平看起来真要撑过第一回合了。"
+    },
+    {
+      "start": 289.0,
+      "text": "泰森体格在重量级其实不算高，只有一米七八，但他靠稳扎的下盘和出拳密度，依然牢牢掌握着场上的主动权。"
+    },
+    {
+      "start": 308.0,
+      "text": "最后十几秒了，哈尔平顶住了整整三分钟的猛攻，成为泰森职业生涯第一位听见第一回合结束铃声的对手。"
+    }
+  ]
+}

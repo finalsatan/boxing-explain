@@ -1,0 +1,15 @@
+{
+  "slug": "1985-05-23_tyson-vs-halpin",
+  "title": "Mike Tyson vs. Don Halpin (1985-05-23)",
+  "source_url": "https://youtu.be/24HGbEJlblA",
+  "original_user_url": "https://youtu.be/dvaO1bEo6j8",
+  "date": "1985-05-23",
+  "rounds": {
+    "round_01": {
+      "time_offset": 120.0,
+      "start": 141.5,
+      "end": 322.0,
+      "source_resolution": "1280x720"
+    }
+  }
+}

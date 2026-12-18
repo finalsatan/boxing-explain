@@ -1,0 +1,64 @@
+{
+  "round": 1,
+  "commentators": [
+    "原英式转播评论员（回顾解说 1985-05-23 阿尔巴尼现场录像）"
+  ],
+  "notes": [
+    {
+      "t": 111.1,
+      "type": "camp_intel",
+      "speaker": "Broadcast Commentator",
+      "raw_gist": "Kevin Rooney in the blue USA tracksuit in Tyson's corner, former decent welterweight, responsible for Tyson's gym conditioning.",
+      "chinese_chat_angle": "泰森边角穿蓝色美国队外套的是教练凯文·鲁尼，当年也是位不错的次中量级拳手，平时把泰森的体能和基本功抠得很细。",
+      "verified_on_video": false
+    },
+    {
+      "t": 132.6,
+      "type": "stats",
+      "speaker": "Broadcast Commentator",
+      "raw_gist": "Tyson (a little green) in white Adidas trunks; Don Halpin in blue trunks is an experienced 27-fight veteran (broadcast quotes 9-18; BoxRec 10-18), unlikely to hurt Tyson with one shot, main question is whether he can survive Round 1.",
+      "chinese_chat_angle": "穿白短裤的泰森才打第三场职业赛还略显稚嫩，穿蓝短裤的哈尔平职业赛已经打了快三十场，单拳重击威胁不大，但胜在经验老道，开局最大悬念就是他能不能顶住泰森第一回合的火力。",
+      "verified_on_video": false
+    },
+    {
+      "t": 154.9,
+      "type": "expert_take",
+      "speaker": "Broadcast Commentator",
+      "raw_gist": "Tyson doesn't throw many traditional jabs; he likes to work inside, puts out a little left feeler and comes in swinging behind it.",
+      "chinese_chat_angle": "解说一针见血地指出，这阶段的泰森不太打那种拉远距离的教科书刺拳，他更习惯先伸个轻巧的左手探路，掩护自己钻到近身再抡短重拳。",
+      "verified_on_video": false
+    },
+    {
+      "t": 167.3,
+      "type": "punch_call",
+      "speaker": "Broadcast Commentator",
+      "raw_gist": "Halpin nicely tucked up with good defensive technique, absorbing Tyson's heavy body shots (one near the borderline) which sap strength for later rounds.",
+      "chinese_chat_angle": "哈尔平近身抱架收得很紧，单记击腹很少直接把老将打停，但这种往肋部和肚子上砸的重击，每一拳都在悄悄抽干后程的体能。",
+      "verified_on_video": false
+    },
+    {
+      "t": 210.6,
+      "type": "expert_take",
+      "speaker": "Broadcast Commentator",
+      "raw_gist": "A much calmer, more measured Tyson than against Mercedes and Singleton — down on his heels rather than exploding out on his toes, as if his corner told him to feel out the veteran and probe for weaknesses.",
+      "chinese_chat_angle": "跟前两场一开铃就踮脚狂冲完全不同，今天泰森明显放慢了节奏，稳稳踩住脚跟，像是边角特意叮嘱他别急着终结，先试探老将的破绽。",
+      "verified_on_video": false
+    },
+    {
+      "t": 306.4,
+      "type": "expert_take",
+      "speaker": "Broadcast Commentator",
+      "raw_gist": "Good opening round for both fighters: Halpin came to fight and landed one or two clean jabs, though Tyson wins the round on punch volume; Halpin becomes the first Tyson opponent to hear the Round 1 bell.",
+      "chinese_chat_angle": "第一回合两人都打得很有内容，哈尔平也抽冷子捅进过一两记干净的刺拳，但泰森靠出拳密度和击腹压迫稳占上风；更重要的是，哈尔平顶住了三分钟，成了职业赛首位听见第一回合结束铃声的对手。",
+      "verified_on_video": false
+    },
+    {
+      "t": 414.8,
+      "type": "foreshadowing",
+      "speaker": "Broadcast Commentator",
+      "raw_gist": "Round 2 reflection: Tyson is clearly a superb short-range puncher, though we still haven't seen him throw a textbook jab worthy of the name yet.",
+      "chinese_chat_angle": "到第二回合初解说还在复盘：泰森近身短拳爆发力已经非常吓人，但真正有穿透力的前手刺拳目前还藏在工具箱里没完全掏出来。",
+      "verified_on_video": false
+    }
+  ]
+}

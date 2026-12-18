@@ -1,0 +1,215 @@
+{
+  "research_date": "2026-12-12",
+  "research_status": "背景已检索；已下载并对比三份高清标称录像，选用 HISTOFIGHT 的 1080p 4:3 柱状留边版本。已人工检查完整比赛低频帧及两个精讲区间 12 fps 帧；音频实听与独立 P03 复核待完成。",
+  "match": {
+    "title": "Mike Tyson vs. Trent Singleton",
+    "date": "1985-04-10",
+    "venue": "Empire State Plaza Convention Center, Albany, New York, USA",
+    "weight_class": "重量级",
+    "titles": "非冠军赛",
+    "scheduled_rounds": 4,
+    "result": "Mike Tyson won by TKO, round 1, 0:52",
+    "tyson_professional_bout_number": 2,
+    "undercard_of": "Kevin Rooney vs. Jaime Medina",
+    "pre_fight_odds": null,
+    "source_ids": [
+      "S1",
+      "S5"
+    ]
+  },
+  "fighters": [
+    {
+      "name": "迈克·泰森 (Mike Tyson)",
+      "stance": "Orthodox",
+      "birth_date": "1966-06-30",
+      "age_at_fight": 18,
+      "height_cm": 178,
+      "reach_cm": 180,
+      "physical_profile_note": "身高臂展为生涯档案值，不是本场现场测量。",
+      "weigh_in_lb": 214.25,
+      "weight_note": "S5 列 214¼ 磅；S1 标题以整数列 214 磅。",
+      "pre_fight_record": "1-0 (1 KO)",
+      "role": "18 岁职业新人，第二场职业赛",
+      "style_summary": "达马托体系的近距离压迫风格；鲁尼回顾强调头部移动与快速有力的组合拳。体系描述不构成本场动作证据。",
+      "reference_bouts": [
+        "1985-03-06 对 Hector Mercedes，首回合 1:47 TKO；距本场 35 天，同一场馆。"
+      ],
+      "preparation": {
+        "documented": [
+          "达马托与鲁尼均属于其早期培养体系。"
+        ],
+        "camp_duration": null,
+        "opponent_specific_drills": null,
+        "sparring_partners_for_this_fight": null,
+        "documented_prefight_tactical_instructions": null,
+        "note": "不能将鲁尼谈生涯训练的回顾当成本场训练营记录，也未核实本场谁实际站角。"
+      },
+      "source_ids": [
+        "S1",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7"
+      ]
+    },
+    {
+      "name": "特伦特·辛格尔顿 (Trent Singleton)",
+      "stance": null,
+      "birth_date": null,
+      "age_at_fight": null,
+      "height_cm": null,
+      "reach_cm": null,
+      "weigh_in_lb": 198.5,
+      "weight_note": "S1 正文和 S5 为 198½ 磅；S1 标题简写为 198 磅。",
+      "pre_fight_record": "1-3 (0 KOs)",
+      "role": "已有四场职业赛经历的对手",
+      "style_summary": null,
+      "reference_bouts": [],
+      "career_after_bout": "此后无职业比赛记录，生涯战绩 1-4 (0 KOs)。不能据此断言退役动机。",
+      "preparation": {
+        "documented": [],
+        "camp_duration": null,
+        "opponent_specific_drills": null,
+        "sparring_partners_for_this_fight": null,
+        "documented_prefight_tactical_instructions": null
+      },
+      "source_ids": [
+        "S1",
+        "S2",
+        "S5"
+      ]
+    }
+  ],
+  "background_notes": [
+    {
+      "text": "泰森首秀与第二战均在同一场馆、鲁尼比赛的垫场部分进行。首秀主赛对手为 Garland Wright，本场为 Jaime Medina。",
+      "source_ids": [
+        "S1",
+        "S3"
+      ]
+    },
+    {
+      "text": "辛格尔顿本场体重是其职业生涯最低；这场是其第四次被终结。",
+      "source_ids": [
+        "S1"
+      ]
+    },
+    {
+      "text": "双方称重差为 15.75 磅，约 7.14 公斤，由 S5 数值计算；体重差不等于力量测量。",
+      "source_ids": [
+        "S5"
+      ]
+    }
+  ],
+  "reported_bout_observations": [
+    {
+      "claim": "BoxRec 记述开赛约 15 秒，右勾拳造成首次倒地；约 33 秒，左勾拳造成再次倒地；其后连续进攻使对手双手触地，裁判终止比赛。",
+      "source_id": "S1",
+      "evidence_type": "published_bout_summary",
+      "verification_status": "未逐帧核验；这些秒数不是 YouTube 文件时间戳，拳种和左右手不能直接写入已复核脚本。"
+    }
+  ],
+  "tactical_storylines": [
+    {
+      "text": "入身前是否先以头部移动避开进攻线路，再用脚步缩短距离？",
+      "status": "待录像验证的观察问题"
+    },
+    {
+      "text": "首秀与第二战的连续进攻，如何从距离、站位和组合衔接比较？",
+      "status": "教学选题，不能用终结时间更短证明技术进步"
+    },
+    {
+      "text": "对手起身后，泰森如何重新建立攻击距离？",
+      "status": "待录像验证的观察问题"
+    },
+    {
+      "text": "不同攻击方向是否迫使对手改变防守？具体拳序和落点必须复看。",
+      "status": "待录像验证的观察问题"
+    }
+  ],
+  "chat_hooks": [
+    "上一场刚打完三十五天，十八岁的泰森又回到同一个场馆，开始第二场职业比赛。",
+    "这时候的泰森还没有世界冠军头衔，赛前职业战绩只有一胜。",
+    "一个有意思的细节：前两场职业赛，泰森都出现在凯文·鲁尼比赛的垫场部分。",
+    "辛格尔顿也不是久经大赛的老将，赛前只有一胜三负。看技术可以，不能把这场包装成击败顶尖高手。",
+    "这次比赛五十二秒就结束了。制作时可以把注意力放在他怎样接近对手，而不只是倒地的那一拳。"
+  ],
+  "video_candidates": [
+    {
+      "url": "https://www.youtube.com/watch?v=uV9DatECQy0",
+      "channel": "Classic Boxing Matches",
+      "title": "Mike Tyson vs Trent Singleton 10.4.1985 (2nd Pro Fight)",
+      "duration_seconds": 172,
+      "reported_selected_resolution": "640x480",
+      "priority": "优先试看；仅元数据分辨率较高，尚未证明视觉质量最好。"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=nxJcDD-89x0",
+      "channel": "Mike Tyson Career Bouts",
+      "title": "Mike Tyson vs Trent Singleton - 2nd Pro Fight - Full Fight - 4-10-1985",
+      "duration_seconds": 172,
+      "reported_selected_resolution": "480x360",
+      "priority": "备选，对照完整性、原声和字幕。"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=nST9FZtoXFg",
+      "channel": "Road 2 Glory Boxing",
+      "title": "Mike Tyson vs Trent Singleton | FULL FIGHT | 04/85",
+      "duration_seconds": 172,
+      "reported_selected_resolution": "480x360",
+      "priority": "备选。"
+    }
+  ],
+  "video_metadata_note": "2026-12-12 使用 yt-dlp --skip-download 读取。工具提示缺少支持的 JavaScript runtime，可能缺失部分格式；以上为此次选择格式的分辨率，不代表视频最高可用分辨率或真实细节。未观看确认 full fight 标注；172 秒包含哪些赛前赛后/重播内容待确认。",
+  "uncertainties": [
+    "辛格尔顿年龄、身高、臂展、站架及技术流派未可靠核实，留空。",
+    "未找到本场可靠赔率、备战营细节或双方赛前战术口述。",
+    "不应将辛格尔顿此后未参赛直接描述成被泰森打怕或因伤退役。",
+    "其他数据库检索摘要曾列 1:12，本档案采用 BoxRec 与 Boxing Hall of Fame 一致的 0:52。",
+    "公开视频需继续确认全程连续性、裁切、水印、原声、重播及实际画质；不能把标称高清或后期放大等同于原生高清。"
+  ],
+  "sources": [
+    {
+      "id": "S1",
+      "title": "BoxRec: Mike Tyson vs. Trent Singleton",
+      "url": "https://boxrec.com/wiki/index.php/Mike_Tyson_vs._Trent_Singleton"
+    },
+    {
+      "id": "S2",
+      "title": "BoxRec: Trent Singleton",
+      "url": "https://boxrec.com/wiki/index.php/Trent_Singleton"
+    },
+    {
+      "id": "S3",
+      "title": "BoxRec: Mike Tyson vs. Hector Mercedes",
+      "url": "https://boxrec.com/wiki/index.php/Mike_Tyson_vs._Hector_Mercedes"
+    },
+    {
+      "id": "S4",
+      "title": "New Jersey Boxing Hall of Fame: Mike Tyson",
+      "url": "https://www.njboxinghof.org/mike-tyson/"
+    },
+    {
+      "id": "S5",
+      "title": "Boxing Hall of Fame: Tyson second pro bout",
+      "url": "https://boxinghalloffame.com/iron-mike-tyson-2nd-pro-fight-blasts-trent-singleton-in-one-round-this-day-april-10-1985/"
+    },
+    {
+      "id": "S6",
+      "title": "Kevin Rooney retrospective interview, 2011-08-01",
+      "url": "https://www.boxinginsider.com/headlines/talkin-mike-tyson-with-kevin-rooney/"
+    },
+    {
+      "id": "S7",
+      "title": "BoxRec: Mike Tyson biography",
+      "url": "https://boxrec.com/wiki/index.php/Mike_Tyson"
+    }
+  ],
+  "selected_source": {
+    "url": "https://www.youtube.com/watch?v=SktOqixgQZM",
+    "resolution": "1920x1080",
+    "detail_note": "历史录像原始细节有限，不代表原生高清。",
+    "comparison_file": "source_selection.json"
+  }
+}

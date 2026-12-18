@@ -1,0 +1,402 @@
+{
+  "number": 1,
+  "pre_round_start": 15.0,
+  "start": 45.0,
+  "end": 112.0,
+  "visual_style": "classic",
+  "source_audio_mode": "mute",
+  "transition_style": "stinger",
+  "round_theme": "压重心钻内线，五十二秒三度击倒",
+  "summary": "1985 年 4 月 10 日，18 岁的泰森在职业首秀仅 35 天后迎来第二战，面对体重轻了 15.75 磅的特伦特·辛格尔顿，开局即以典型窥视孔（Peek-a-Boo）低重心下潜突破刺拳距离，52 秒内三度将对手击倒，首回合 TKO 获胜。",
+  "edge": "迈克·泰森压倒性优势（首回合 52 秒三次击倒 TKO）",
+  "intro_narration": "一九八五年四月十日，十八岁的泰森在首秀三十五天后重返奥尔巴尼，迎来职业生涯第二战。",
+  "outro_narration": "复盘这场五十二秒的闪电战，核心有三点。第一，泰森面对更瘦长的对手，先用低重心前手刺拳和下潜拆掉刺拳控距，决不站在外线对点。第二，一旦钻进中近距离，他的左右短摆拳连续不断，不给对手喘息和搂抱空间。第三，辛格尔顿在重压下只能直立伸刺拳或死架护脸，既控不住距离也化不开冲击。喜欢这类逐帧拆解，欢迎点个关注。",
+  "lessons": [
+    "低重心钻内线：用下潜躲过对手刺拳，迅速抹平身高与臂展劣势",
+    "贴身连击不退步：钻进内线后左右短摆拳高频衔接，锁死对手退路",
+    "直立架势难控距：重压下伸出惰性长刺拳，极易被压重心对手切入内侧"
+  ],
+  "commentary": [
+    {
+      "start": 15.5,
+      "text": "一九八五年四月十日，十八岁的泰森迎来职业二战，距首秀才过三十五天。"
+    },
+    {
+      "start": 23.8,
+      "text": "对手是二十四岁的辛格尔顿，一胜三负，体重比泰森轻了七公斤多。",
+      "stat_card": {
+        "title": "赛前档案对比",
+        "left_label": "泰森 (18岁)",
+        "left_value": "214.25 磅",
+        "right_label": "辛格尔顿 (24岁)",
+        "right_value": "198.5 磅",
+        "subtitle": "体重差 7.14 kg · 1985-04-10 奥尔巴尼"
+      }
+    },
+    {
+      "start": 33.2,
+      "text": "这场也是教练鲁尼主赛的垫场赛，达马托让泰森以赛代练打磨近身压迫。"
+    },
+    {
+      "start": 45.2,
+      "text": "正式开打，白裤是泰森，蓝裤是辛格尔顿，泰森一上来就沉肩前压。"
+    },
+    {
+      "start": 51.8,
+      "text": "看这一下，泰森大幅压低重心前手刺拳探入，下潜躲过左刺拳钻进内线。"
+    },
+    {
+      "start": 66.8,
+      "text": "辛格尔顿很快起身接受读秒，但移动明显发沉，泰森死死盯住对手不放。"
+    },
+    {
+      "start": 73.8,
+      "text": "裁判刚挥手续战，泰森立刻逼近中近距离继续施压。"
+    },
+    {
+      "start": 85.2,
+      "text": "第二次读秒期间，辛格尔顿已经很难跟上泰森的近身压迫节奏。"
+    },
+    {
+      "start": 91.6,
+      "text": "比赛刚一恢复，泰森直接贴身收尾。"
+    },
+    {
+      "start": 100.8,
+      "text": "裁判果断挥手叫停。首回合只用了五十二秒，泰森拿下职业第二胜。"
+    }
+  ],
+  "moments": [
+    {
+      "category": "combination",
+      "title": "下潜钻内线，短摆连击首次击倒",
+      "start": 61.8,
+      "end": 65.4,
+      "key_time": 64.8,
+      "actor": "迈克·泰森 (Mike Tyson)",
+      "techniques": [
+        "压重心下潜",
+        "短右摆拳",
+        "左摆拳"
+      ],
+      "narration": "对手伸刺拳控距时，泰森压低重心钻到臂下抢进内线，贴身连续左右短摆拳交替发力，最后以大角度左摆拳完成首次击倒。",
+      "teaching_point": "下潜钻到对手刺拳臂下，贴身左右短摆拳连续发力",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": {
+        "scale": 1.32,
+        "cx": 0.52,
+        "cy": 0.52
+      },
+      "replay_normal_after": true,
+      "setup_cause": "辛格尔顿试图用直立刺拳拉开距离，泰森压低重心从臂下钻入中近距离，彻底瓦解对手的外线防守。",
+      "practical_drill": "打沙袋练习「下潜躲刺拳 → 短右摆顶进 → 左摆拳跟进」的三拍贴身连击，重点体会沉肩不仰头。",
+      "evidence_refs": [
+        "12fps逐帧核验:62.0-65.3s",
+        "perception:R01-E0037"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "M1-F1",
+          "start_ms": 62080,
+          "end_ms": 63000,
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "right",
+          "description": "泰森下潜避开刺拳并以短右摆拳贴近内线"
+        },
+        {
+          "fact_id": "M1-F2",
+          "start_ms": 63200,
+          "end_ms": 64300,
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "both",
+          "description": "泰森压住内线，左右短摆拳连续交替进攻"
+        },
+        {
+          "fact_id": "M1-F3",
+          "start_ms": 64500,
+          "end_ms": 65200,
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "left",
+          "description": "泰森左摆拳大角度横向扫出，辛格尔顿前倾倒地"
+        }
+      ],
+      "limitations": [
+        "64.5s 触点瞬间泰森背对镜头，精确下巴接触点部分被躯干遮挡，仅描述清晰可见的发力轨迹与倒地结果"
+      ],
+      "beats": [
+        {
+          "start": 61.8,
+          "end": 63.1,
+          "mode": "slow",
+          "text": "对手抬臂控距，泰森下潜钻到臂下，短右摆抢进内线。",
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "right",
+          "hand_verified": true,
+          "power_level": "crisp_snap",
+          "event_ids": [
+            "R01-E0037"
+          ],
+          "fact_ids": [
+            "M1-F1"
+          ]
+        },
+        {
+          "start": 63.1,
+          "end": 64.4,
+          "mode": "slow",
+          "text": "贴死内线后他不往外退，压住躯干连续左右短摆拳交替发力。",
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "both",
+          "hand_verified": true,
+          "power_level": "heavy_power",
+          "event_ids": [
+            "R01-E0039",
+            "R01-E0040"
+          ],
+          "fact_ids": [
+            "M1-F2"
+          ]
+        },
+        {
+          "start": 64.4,
+          "end": 65.4,
+          "mode": "slow",
+          "text": "紧接着大角度左摆拳扫出，对手前倾倒地。",
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "left",
+          "hand_verified": true,
+          "power_level": "heavy_power",
+          "show_teaching_point": true,
+          "event_ids": [
+            "R01-H0001"
+          ],
+          "fact_ids": [
+            "M1-F3"
+          ]
+        }
+      ]
+    },
+    {
+      "category": "ring_control",
+      "title": "近身短摆逼退，切入刺拳外侧再倒对手",
+      "start": 77.4,
+      "end": 83.4,
+      "key_time": 81.6,
+      "actor": "迈克·泰森 (Mike Tyson)",
+      "techniques": [
+        "近身短摆拳",
+        "前手左刺拳",
+        "压重心切入"
+      ],
+      "narration": "读秒恢复后泰森立刻近身短摆逼退对手，随后在辛格尔顿直立伸出左刺拳控距时顺势切入内侧，完成二次击倒。",
+      "teaching_point": "直立伸出惰性刺拳，最容易被压重心对手切进贴身距离",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": {
+        "scale": 1.25,
+        "cx": 0.5,
+        "cy": 0.52
+      },
+      "replay_normal_after": true,
+      "setup_cause": "第一次读秒后辛格尔顿重心发高，只能伸出单一左刺拳尝试保距离，给了泰森清晰的切入窗口。",
+      "practical_drill": "面对身材偏高、习惯直立出刺拳的对手，练习微沉肩向刺拳外侧滑步贴身，切忌原地硬吃刺拳。",
+      "evidence_refs": [
+        "12fps逐帧核验:77.4-83.4s",
+        "perception:R01-E0056",
+        "perception:R01-E0069"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "M2-F1",
+          "start_ms": 77500,
+          "end_ms": 79000,
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "both",
+          "description": "复战后泰森立刻贴身，左右短摆拳连续抢攻逼退对手"
+        },
+        {
+          "fact_id": "M2-F2",
+          "start_ms": 81400,
+          "end_ms": 81900,
+          "actor": "特伦特·辛格尔顿 (Trent Singleton)",
+          "hand": "left",
+          "description": "辛格尔顿直立架势伸出左刺拳控距，泰森微沉上身切入"
+        },
+        {
+          "fact_id": "M2-F3",
+          "start_ms": 82100,
+          "end_ms": 83300,
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "unknown",
+          "description": "接触瞬间被裁判身位遮挡，镜头露出时辛格尔顿已第二次倒地"
+        }
+      ],
+      "limitations": [
+        "82.2-82.7s 裁判横穿前景完全遮挡击倒接触瞬间，脚本明确声明不猜测被遮挡落点"
+      ],
+      "beats": [
+        {
+          "start": 77.4,
+          "end": 79.2,
+          "mode": "slow",
+          "text": "刚恢复比赛，泰森立刻前压贴近，左右短摆拳连续抢攻逼退对手。",
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "both",
+          "hand_verified": true,
+          "power_level": "crisp_snap",
+          "event_ids": [
+            "R01-E0056"
+          ],
+          "fact_ids": [
+            "M2-F1"
+          ]
+        },
+        {
+          "start": 80.8,
+          "end": 82.0,
+          "mode": "slow",
+          "text": "辛格尔顿直立伸出左刺拳试图控距，泰森微沉上身顺势切进。",
+          "actor": "特伦特·辛格尔顿 (Trent Singleton)",
+          "hand": "left",
+          "hand_verified": true,
+          "power_level": "light_probe",
+          "lead_subtype": "jab_flick",
+          "event_ids": [
+            "R01-E0069"
+          ],
+          "fact_ids": [
+            "M2-F2"
+          ]
+        },
+        {
+          "start": 82.0,
+          "end": 83.4,
+          "mode": "slow",
+          "text": "贴身那半秒正好被裁判挡住，不猜落点，镜头一闪对手已二次倒地。",
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "unknown",
+          "hand_verified": false,
+          "show_teaching_point": true,
+          "fact_ids": [
+            "M2-F3"
+          ]
+        }
+      ]
+    },
+    {
+      "category": "knockdown",
+      "title": "左刺逼高抱架，左右短摆拳一锤定音",
+      "start": 95.3,
+      "end": 98.8,
+      "key_time": 97.7,
+      "actor": "迈克·泰森 (Mike Tyson)",
+      "techniques": [
+        "前手左刺拳",
+        "右摆拳",
+        "左右短摆连击"
+      ],
+      "narration": "复战后泰森先以左刺拳顶向面门让对手抬高抱架，随即右摆拳绕架压进并接高频左右短摆拳，打到对手俯身撑地、裁判叫停比赛。",
+      "teaching_point": "前手刺拳锁住高抱架视线，左右短摆拳持续施压终结",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": {
+        "scale": 1.32,
+        "cx": 0.5,
+        "cy": 0.52
+      },
+      "replay_normal_after": true,
+      "setup_cause": "辛格尔顿连续两次倒地后体能与判断明显下滑，只能双拳高举被动挨打，无法脱身。",
+      "practical_drill": "实战终结阶段避免盲目抡大摆拳，先用一记直线上前的左刺拳探明并定住对手抱架，再衔接短半径左右摆拳。",
+      "evidence_refs": [
+        "12fps逐帧核验:95.3-98.8s",
+        "perception:R01-E0083",
+        "perception:R01-E0085",
+        "perception:R01-E0086",
+        "perception:R01-E0087"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "M3-F1",
+          "start_ms": 95700,
+          "end_ms": 96100,
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "left",
+          "description": "泰森前手左刺拳直线顶向面门，辛格尔顿双拳高举护脸"
+        },
+        {
+          "fact_id": "M3-F2",
+          "start_ms": 96300,
+          "end_ms": 97350,
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "both",
+          "description": "泰森右摆拳绕过高抱架切入，左右短摆拳连续交替压迫"
+        },
+        {
+          "fact_id": "M3-F3",
+          "start_ms": 97500,
+          "end_ms": 98500,
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "both",
+          "description": "近身左右短摆拳再一轮爆发，辛格尔顿俯身撑地，裁判介入终止"
+        }
+      ],
+      "limitations": [
+        "98.1s 裁判迅速横切入画面中央终止比赛，终结动作末段被裁判遮挡"
+      ],
+      "beats": [
+        {
+          "start": 95.3,
+          "end": 96.3,
+          "mode": "slow",
+          "text": "一接战泰森前手左刺拳顶向面门，对手立刻双拳高举护脸。",
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "left",
+          "hand_verified": true,
+          "power_level": "crisp_snap",
+          "lead_subtype": "jab_power",
+          "event_ids": [
+            "R01-E0083"
+          ],
+          "fact_ids": [
+            "M3-F1"
+          ]
+        },
+        {
+          "start": 96.3,
+          "end": 97.4,
+          "mode": "slow",
+          "text": "紧接着右摆拳绕过高架砸进，左右短摆拳连续交替锁死退路。",
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "both",
+          "hand_verified": true,
+          "power_level": "heavy_power",
+          "event_ids": [
+            "R01-E0085",
+            "R01-E0086"
+          ],
+          "fact_ids": [
+            "M3-F2"
+          ]
+        },
+        {
+          "start": 97.4,
+          "end": 98.8,
+          "mode": "slow",
+          "text": "近身左右短摆拳再一轮爆发，对手俯身撑地，裁判果断叫停比赛。",
+          "actor": "迈克·泰森 (Mike Tyson)",
+          "hand": "both",
+          "hand_verified": true,
+          "power_level": "crisp_snap",
+          "show_teaching_point": true,
+          "event_ids": [
+            "R01-E0087"
+          ],
+          "fact_ids": [
+            "M3-F3"
+          ]
+        }
+      ]
+    }
+  ]
+}

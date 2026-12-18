@@ -1,0 +1,21 @@
+{
+  "fighters": [
+    {
+      "name": "迈克·泰森 (Mike Tyson)",
+      "appearance": "穿白色短裤配红色腰边、深色拳击靴、红色拳套，短平头，体型敦实精壮，18 岁职业首秀",
+      "stance": "orthodox"
+    },
+    {
+      "name": "赫克托·梅塞德斯 (Hector Mercedes)",
+      "appearance": "穿粉红色缎面短裤配白色腰边、白袜带红条纹、红色拳套，留胡须，身材略高",
+      "stance": "orthodox"
+    }
+  ],
+  "rounds": [
+    {
+      "number": 1,
+      "start": 55.0,
+      "end": 210.5
+    }
+  ]
+}

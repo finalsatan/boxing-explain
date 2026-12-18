@@ -1,0 +1,25 @@
+{
+  "slug": "1985-04-10_tyson-vs-singleton",
+  "title": "泰森职业第二战 vs 辛格尔顿",
+  "date": "1985-04-10",
+  "youtube_url": "https://www.youtube.com/watch?v=SktOqixgQZM",
+  "youtube_id": "SktOqixgQZM",
+  "uploader": "HISTOFIGHT",
+  "tts_voice": "qwen3_base:funny_uncle_clone",
+  "rounds": {
+    "round_01": {
+      "status": "rendered",
+      "tts_voice": "qwen3_base:funny_uncle_clone",
+      "source_clip_offset": 0,
+      "range_seconds": [
+        45,
+        112
+      ],
+      "source_resolution": [
+        1920,
+        1080
+      ],
+      "review_status": "passed"
+    }
+  }
+}

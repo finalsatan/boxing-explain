@@ -1,0 +1,87 @@
+{
+  "research_date": "2026-12-08",
+  "research_status": "背景初查；依据同期报道、战绩与赛况摘要，尚未逐帧核验录像。推断不得作为已证实的赛前计划。",
+  "match": {
+    "title": "Mike Tyson vs. Hector Mercedes",
+    "date": "1985-03-06",
+    "venue": "Empire State Plaza Convention Center, Albany, New York, USA",
+    "weight_class": "重量级",
+    "titles": "非冠军赛",
+    "scheduled_rounds": 4,
+    "result": "Mike Tyson won by TKO, round 1, 1:47",
+    "pre_fight_odds": null,
+    "source_ids": ["S1"]
+  },
+  "fighters": [
+    {
+      "name": "迈克·泰森 (Mike Tyson)",
+      "stance": "Orthodox",
+      "age_at_fight": 18,
+      "height_cm": null,
+      "reach_cm": null,
+      "weigh_in_lb": 214,
+      "pre_fight_record": "0-0，职业首秀",
+      "role": "已有业余赛事经历的职业新人",
+      "style_summary": "达马托体系的近距离压迫型拳手；关于体系的概括不等于本场逐拳观察。",
+      "reference_bouts": ["1984年美国金手套重量级冠军", "1984年奥运选拔及附加选拔均负于Henry Tillman"],
+      "preparation": {
+        "documented": ["首秀前已有达马托及凯文·鲁尼指导的训练和业余比赛基础。", "1985年7月15日People同期文章描述首秀更衣室热身，并强调达马托关注泰森的情绪控制。"],
+        "camp_duration": null,
+        "opponent_specific_drills": null,
+        "sparring_partners_for_this_fight": null,
+        "documented_prefight_tactical_instructions": null
+      },
+      "source_ids": ["S1", "S2", "S3", "S6"]
+    },
+    {
+      "name": "赫克托·梅塞德斯 (Hector Mercedes / Hector Merced)",
+      "stance": "Orthodox",
+      "age_at_fight": null,
+      "height_cm": null,
+      "reach_cm": null,
+      "weigh_in_lb": 200,
+      "pre_fight_record": "0-3",
+      "role": "已有三场职业赛经历的对手",
+      "style_summary": null,
+      "reference_bouts": ["1985年1月负于Gary Gibbs", "1985年2月负于Jerry LaFlamme"],
+      "preparation": {
+        "documented": [],
+        "camp_duration": null,
+        "opponent_specific_drills": null,
+        "sparring_partners_for_this_fight": null,
+        "documented_prefight_tactical_instructions": null,
+        "note": "未找到本场备战采访或训练日志；不能由败绩推断没有训练。人物页列有Dick Ecklund，但未核实他是否负责本场训练或临场指挥。"
+      },
+      "source_ids": ["S1", "S4", "S5"]
+    }
+  ],
+  "reported_bout_observations": [
+    {"claim": "梅塞德斯开局命中过左手拳。", "source_id": "S1", "evidence_type": "published_bout_summary"},
+    {"claim": "泰森向前进攻，组合拳兼顾头部与身体，将对手从绳边压退至角落。", "source_id": "S1", "evidence_type": "published_bout_summary"},
+    {"claim": "收尾的连续进攻包含左勾拳击打身体；梅塞德斯单膝跪地并示意不再继续。", "source_id": "S1", "evidence_type": "published_bout_summary"}
+  ],
+  "tactical_storylines": [
+    {"text": "泰森通过前压与上下组合拳争取连续近距离进攻。", "status": "依据赛况的战术解释；非赛前口述计划"},
+    {"text": "梅塞德斯开局出拳可理解为尝试阻止对方推进，但无法确认他预设采用迎击、游斗或拖入后程。", "status": "有限推断"},
+    {"text": "从绳边退入角落后，可用移动空间减少解释防守压力；具体出口和脚步必须复看录像。", "status": "待录像核验的教学切入点"}
+  ],
+  "chat_hooks": [
+    "泰森这晚第一次打职业赛，但他已经拿过全国金手套冠军。",
+    "达马托此时还在，赛前关注的是泰森能不能控制住自己的情绪。",
+    "梅塞德斯开场也打中过泰森，问题在于没能挡住接下来的连续进攻。"
+  ],
+  "uncertainties": [
+    "缺少双方针对本场的完整备战记录与赛前战术口述。",
+    "尚未观看、下载或逐帧审查完整录像，不能提供精确动作时间戳。",
+    "双方本场身高、臂展及梅塞德斯年龄未完成交叉核实，留空。",
+    "不能把腹部命中进一步描述为特定脏器损伤，也不能把退赛归因于未经证实的心理状态。"
+  ],
+  "sources": [
+    {"id": "S1", "title": "BoxRec: Mike Tyson vs. Hector Mercedes", "url": "https://boxrec.com/wiki/index.php/Fight%3A1529"},
+    {"id": "S2", "title": "William Plummer, Cus D'Amato, People, 1985-07-15; excerpt reprinted in Iron Mike", "url": "https://oneonta.ecampus.com/iron-mike-mike-tyson-reader-oconnor/bk/9781560253563"},
+    {"id": "S3", "title": "BoxRec: Mike Tyson, trainers and amateur highlights", "url": "https://boxrec.com/wiki/index.php/Mike_Tyson"},
+    {"id": "S4", "title": "BoxRec: Hector Merced career record", "url": "https://boxrec.com/en/box-pro/2906"},
+    {"id": "S5", "title": "BoxRec: Hector Merced biography", "url": "https://boxrec.com/wiki/index.php/Hector_Merced"},
+    {"id": "S6", "title": "Kevin Rooney interview on Tyson's training and movement", "url": "https://www.boxinginsider.com/headlines/talkin-mike-tyson-with-kevin-rooney/"}
+  ]
+}

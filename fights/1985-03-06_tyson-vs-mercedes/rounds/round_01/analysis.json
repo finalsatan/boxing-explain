@@ -1,0 +1,272 @@
+{
+  "number": 1,
+  "start": 55.0,
+  "end": 210.5,
+  "visual_style": "clean",
+  "round_theme": "十八岁泰森职业首秀，一分四十七秒碾压终结",
+  "summary": "1985 年 3 月 6 日纽约奥尔巴尼，18 岁的迈克·泰森身着罕见白色短裤迎来职业首秀。开局面对梅塞德斯的主动试探，泰森低头硬钻近身，随后全程压迫逼退对手并在绳角连续上下组合进攻，迫使梅塞德斯在第一回合 1 分 47 秒单膝跪地退赛。",
+  "edge": "迈克·泰森全场绝对压制，第一回合 1 分 47 秒 TKO 获胜。",
+  "intro_narration": "十八岁泰森职业首秀开始。",
+  "outro_narration": "",
+  "lessons": [],
+  "moments": [
+    {
+      "category": "offense",
+      "title": "开局低头硬钻，打断对手试探",
+      "start": 75.3,
+      "end": 78.1,
+      "key_time": 77.7,
+      "actor": "泰森",
+      "techniques": [
+        "抱架前压",
+        "低头钻入内围",
+        "贴身连击逼退"
+      ],
+      "narration": "梅塞德斯一上来主动出拳想拦人，泰森抱紧护架半步不退。对手直拳刚递出来，泰森低头钻进怀里贴身反击。",
+      "teaching_point": "开局不退反进，直接把比赛拖进近身节奏",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "梅塞德斯开局尝试用直拳拦截，但泰森压低重心直接钻进怀里反客为主",
+      "practical_drill": "",
+      "evidence_refs": [
+        "12fps:75.30s-78.10s"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "r1_m1_f1",
+          "start_ms": 75300,
+          "end_ms": 76850,
+          "actor": "梅塞德斯",
+          "action": "jab",
+          "feet_visible": "visible",
+          "description": "开场后梅塞德斯主动伸拳试探拦截，泰森保持高抱架面向对手稳步向前推进"
+        },
+        {
+          "fact_id": "r1_m1_f2",
+          "start_ms": 76850,
+          "end_ms": 77300,
+          "actor": "泰森",
+          "action": "slip",
+          "feet_visible": "visible",
+          "description": "梅塞德斯递出直拳时泰森压低重心钻入内围"
+        },
+        {
+          "fact_id": "r1_m1_f3",
+          "start_ms": 77300,
+          "end_ms": 78100,
+          "actor": "泰森",
+          "action": "combination",
+          "feet_visible": "visible",
+          "description": "泰森近身贴打连击，将梅塞德斯逼向后方"
+        }
+      ],
+      "limitations": [
+        "1985 年单机位录像近身缠斗帧有轻度运动模糊，未强行细分手别"
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 75.3,
+          "end": 76.85,
+          "play_speed": 0.42,
+          "text": "梅塞德斯一上来主动出拳想拦人，泰森抱紧护架半步不退。",
+          "fact_ids": ["r1_m1_f1"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "梅塞德斯",
+          "hand": "unknown",
+          "power_level": "crisp_snap"
+        },
+        {
+          "mode": "step",
+          "start": 76.85,
+          "end": 78.1,
+          "play_speed": 0.4,
+          "text": "对手直拳刚递出来，泰森低头钻进怀里贴身开打。",
+          "fact_ids": ["r1_m1_f2", "r1_m1_f3"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "泰森",
+          "hand": "unknown",
+          "power_level": "crisp_snap"
+        }
+      ]
+    },
+    {
+      "category": "knockdown",
+      "title": "高机位看清终结，角落连击打跪对手",
+      "start": 199.8,
+      "end": 203.4,
+      "key_time": 202.9,
+      "actor": "泰森",
+      "techniques": [
+        "上下结合压制",
+        "近身连续勾拳",
+        "贴身击腹终结"
+      ],
+      "narration": "高机位看得很清楚，泰森先敲腰腹，紧接着一记横扫压住对手。他顺势往前逼半步，连续短促勾拳打进防线。最后贴身勾拳打中肋腹，对手撑不住单膝跪地。",
+      "teaching_point": "高机位完整呈现角落连续上下攻势迫使对手单膝跪地",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "replay_normal_after": true,
+      "setup_cause": "梅塞德斯被压死在绳角弯腰抱头，泰森通过连续上下变线彻底击穿防守",
+      "practical_drill": "",
+      "evidence_refs": [
+        "12fps:199.80s-203.40s"
+      ],
+      "verified_facts": [
+        {
+          "fact_id": "r1_m2_f1",
+          "start_ms": 199800,
+          "end_ms": 201400,
+          "actor": "泰森",
+          "action": "combination",
+          "feet_visible": "visible",
+          "description": "高机位视角下梅塞德斯弯腰抱头退守绳角，泰森先出拳击打腰腹再接高位横扫"
+        },
+        {
+          "fact_id": "r1_m2_f2",
+          "start_ms": 201400,
+          "end_ms": 202450,
+          "actor": "泰森",
+          "action": "combination",
+          "feet_visible": "visible",
+          "description": "泰森顺势逼前半步，连续近身短勾拳密集击打防线"
+        },
+        {
+          "fact_id": "r1_m2_f3",
+          "start_ms": 202450,
+          "end_ms": 203400,
+          "actor": "泰森",
+          "action": "body_hook",
+          "feet_visible": "visible",
+          "description": "泰森近身勾拳击中梅塞德斯肋腹位置，梅塞德斯随即单膝跪地"
+        }
+      ],
+      "limitations": [
+        "仅描述可见击打部位与单膝跪地结果，不做脏器损伤或心理推断"
+      ],
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 199.8,
+          "end": 201.4,
+          "play_speed": 0.4,
+          "text": "高机位看得很清楚，泰森先敲腰腹，紧接着一记横扫压住对手。",
+          "fact_ids": ["r1_m2_f1"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "泰森",
+          "hand": "unknown",
+          "power_level": "crisp_snap"
+        },
+        {
+          "mode": "slow",
+          "start": 201.4,
+          "end": 202.45,
+          "play_speed": 0.35,
+          "text": "他顺势往前逼半步，连续短促勾拳打进防线。",
+          "fact_ids": ["r1_m2_f2"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "泰森",
+          "hand": "both",
+          "power_level": "crisp_snap"
+        },
+        {
+          "mode": "step",
+          "start": 202.45,
+          "end": 203.4,
+          "play_speed": 0.35,
+          "text": "最后贴身勾拳打中肋腹，对手撑不住单膝跪地。",
+          "fact_ids": ["r1_m2_f3"],
+          "claim_kind": "observation",
+          "feet_visible": "visible",
+          "show_teaching_point": false,
+          "zoom": null,
+          "annotations": [],
+          "actor": "泰森",
+          "hand": "unknown",
+          "power_level": "crisp_snap"
+        }
+      ]
+    }
+  ],
+  "commentary": [
+    {
+      "start": 55.5,
+      "text": "一九八五年三月六日，纽约奥尔巴尼。穿白短裤的迈克泰森年仅十八岁，迎来职业首秀。"
+    },
+    {
+      "start": 64.8,
+      "text": "老教头达马托还在场边压阵，对面红短裤的梅塞德斯打过三场职业赛，看这年轻人怎么开场。"
+    },
+    {
+      "start": 82.0,
+      "text": "你看这股压迫感，刚开场不到十秒，梅塞德斯就只能一路退着找空间。"
+    },
+    {
+      "start": 91.5,
+      "text": "泰森完全不跟他磨距离，每一步都在往里压，逼得梅塞德斯只能靠搂抱喘口气。"
+    },
+    {
+      "start": 102.5,
+      "text": "裁判刚分开两人，泰森马上又摇着上身压上来，眼神一直锁死对手。"
+    },
+    {
+      "start": 113.0,
+      "text": "梅塞德斯想在场中站住脚对攻，可只要一靠近，就被泰森的火力压得抱成一团。"
+    },
+    {
+      "start": 124.5,
+      "text": "打到这里已经很明显，梅塞德斯只能绕着边绳游走，根本找不到反击的落点。"
+    },
+    {
+      "start": 135.5,
+      "text": "又是一轮近身硬拼，泰森贴进去连续抢攻，梅塞德斯只能再次紧紧抱住他。"
+    },
+    {
+      "start": 146.5,
+      "text": "裁判第三次分开两人，这时候泰森彻底嗅到了终结的味道，步子压得更紧。"
+    },
+    {
+      "start": 155.5,
+      "text": "梅塞德斯被一路逼进绳角，这时候已经彻底没了退路。"
+    },
+    {
+      "start": 162.0,
+      "text": "泰森彻底放开火力，上下连击打得对手只能弯腰护头，完全还不了手。"
+    },
+    {
+      "start": 171.5,
+      "text": "梅塞德斯直接单膝跪地，看他这个表情和动作，已经示意自己不再继续。"
+    },
+    {
+      "start": 181.5,
+      "text": "裁判果断挥手终止，刚才还气势逼人的泰森立刻走过去抱住了对手。"
+    },
+    {
+      "start": 189.8,
+      "text": "正好现场还留着另一侧高机位画面，咱们换个清楚视角，再看一遍这波终结。"
+    },
+    {
+      "start": 204.2,
+      "text": "一分四十七秒，十八岁的泰森拿下职业首胜，传奇就从这一晚开启。"
+    }
+  ]
+}

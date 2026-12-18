@@ -1,0 +1,21 @@
+{
+  "fighters": [
+    {
+      "name": "迈克·泰森 (Mike Tyson)",
+      "appearance": "白色短裤、红色腰边、红色拳套、蓝色拳靴，短发，体型敦实",
+      "stance": "orthodox"
+    },
+    {
+      "name": "特伦特·辛格尔顿 (Trent Singleton)",
+      "appearance": "蓝色短裤、黄色腰边和侧条、红色拳套、白色长袜配深色横条，较瘦长",
+      "stance": "unknown"
+    }
+  ],
+  "rounds": [
+    {
+      "number": 1,
+      "start": 45,
+      "end": 112
+    }
+  ]
+}

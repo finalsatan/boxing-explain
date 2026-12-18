@@ -1,0 +1,31 @@
+{
+  "title": "Mike Tyson vs. Don Halpin (1985-05-23)",
+  "fighters": [
+    {
+      "name": "迈克·泰森 (Mike Tyson)",
+      "appearance": "白色阿迪达斯短裤、红拳套、黑色拳击鞋、深色皮肤、光膀子、矮壮体型",
+      "stance": "orthodox",
+      "trunk_color": "white",
+      "glove_color": "red",
+      "corner": "left"
+    },
+    {
+      "name": "唐·哈尔平 (Don Halpin)",
+      "appearance": "蓝色短裤白侧条与白腰边、红拳套、白色拳击鞋、白皮肤、光膀子",
+      "stance": "orthodox",
+      "trunk_color": "blue",
+      "glove_color": "red",
+      "corner": "right"
+    }
+  ],
+  "rounds": [
+    {
+      "number": 1,
+      "start": 141.5,
+      "end": 322.0,
+      "confidence": "high",
+      "notes": "141.5s 开赛铃响裁判挥手示意开打，144s ESPN Classic 字幕显示 Round 1，321.0s 结束铃响裁判介入分开（完整 3 分钟回合）"
+    }
+  ],
+  "notes": "1985-05-23 阿尔巴尼 720p H.264 片源（24HGbEJlblA，裁剪段 120–360s，time_offset=120.0）"
+}

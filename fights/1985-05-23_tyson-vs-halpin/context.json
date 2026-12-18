@@ -1,0 +1,57 @@
+{
+  "match": {
+    "title": "Mike Tyson vs. Don Halpin",
+    "date": "1985-05-23",
+    "venue": "Empire State Plaza Convention Center, Albany, New York, USA",
+    "weight_class": "重量级 (Heavyweight)",
+    "titles": "无头衔（四回合职业排位赛，泰森职业生涯最后一场四回合赛）",
+    "scheduled_rounds": 4,
+    "actual_result": "迈克·泰森第 4 回合 1:04 KO 获胜（第 4 回合两次击倒对手）"
+  },
+  "fighters": [
+    {
+      "name": "迈克·泰森 (Mike Tyson)",
+      "stance": "正架 (Orthodox)",
+      "height_cm": 178,
+      "reach_cm": 180,
+      "weight_lbs": 212,
+      "age": 18,
+      "pre_fight_record": "2-0 (2 KO)",
+      "role": "18 岁超新星，卡斯·达马托与凯文·鲁尼门下，职业第 3 战",
+      "style_summary": "经典躲闪压迫式（Peek-a-Boo）打法，低重心、高位双手护颌、善用前手轻探/虚晃拉近距离后打近身短勾拳与连续击腹；本场称重 212 磅为职业生涯最轻体重，边角刻意要求他放慢节奏多打回合积累实战经验",
+      "reference_bouts": [
+        "1985-03-06 职业首秀第 1 回合 1:47 TKO 赫克托·梅赛德斯",
+        "1985-04-10 职业第 2 战第 1 回合 0:52 TKO 特伦特·辛格尔顿",
+        "1984 年奥运会选拔赛两负亨利·蒂尔曼（无缘洛杉矶奥运会，转战职业）"
+      ]
+    },
+    {
+      "name": "唐·哈尔平 (Don Halpin)",
+      "stance": "正架 (Orthodox)",
+      "height_cm": null,
+      "reach_cm": null,
+      "weight_lbs": 212,
+      "age": null,
+      "pre_fight_record": "10-18 (8 KO，BoxRec 记录；当晚电视转播口播为 9-18)",
+      "role": "来自马萨诸塞州洛厄尔的资深职业陪练/老油条，28 场职业赛经验",
+      "style_summary": "标准正架老将，近身抱架严密、抗击打经验丰富、出拳不急躁，擅长靠抱架卸力和零星前手刺拳试探周旋，是泰森职业生涯首位撑过第一回合的对手",
+      "reference_bouts": [
+        "生涯共打过 33 场职业重量级比赛（终战绩 10-23），常作为新星试金石检验对手多回合耐力"
+      ]
+    }
+  ],
+  "tactical_storylines": [
+    "战术转向：前两战加起来不到三分钟就闪电终结，本场达马托与鲁尼团队刻意让 18 岁的泰森沉下脚跟、不要一上来就盲目猛冲，借老将哈尔平演练多回合控节奏和击腹消耗",
+    "前手控距差异：泰森并不靠长距离教科书刺拳控距，而是用轻巧的前手探路（feeler/拍挡）掩护进身，随后立刻衔接短促近身击腹与左右勾拳；哈尔平则试图用规范前手刺拳和抱紧躯干来拖慢节奏",
+    "体格与经验反差：两人当晚同为 212 磅，18 岁、仅打过两场职业赛的泰森在爆发力和出拳密度上压制老将，而打了近三十场的哈尔平用老道抱架成功挺过第一回合"
+  ],
+  "chat_hooks": [
+    "这场是 1985 年 5 月泰森的第三场职业赛，那会儿他才十八岁，体重两百一十二磅，是他整个职业生涯最轻的一回。",
+    "前两场他分别用一分多钟和五十二秒就把对手掀翻了，所以这一场达马托团队专门给他找了个打过快三十场的老油条哈尔平，让他别急着一回合解决，沉下心练练节奏。",
+    "仔细看泰森的脚下，前两场他都是踮着脚尖往前扑，今天第一回合明显稳在脚跟上，拿前手轻轻探完路就往对手肚子上招呼。"
+  ],
+  "sources": [
+    "BoxRec: Mike Tyson vs. Don Halpin (May 23, 1985, Empire State Plaza Convention Center, Albany, NY)",
+    "Original English broadcast commentary from YouTube 24HGbEJlblA (Mike Tyson vs. Don Halpin Full Fight)"
+  ]
+}
