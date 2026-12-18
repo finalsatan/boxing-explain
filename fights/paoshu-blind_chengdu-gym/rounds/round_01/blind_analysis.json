@@ -1,0 +1,241 @@
+{
+  "number": 1,
+  "start": 94.0,
+  "end": 230.0,
+  "summary": "一场节奏偏乱、对抗积极的业余馆内交流赛（94s–230s 近景实打段）。白衣红头盔（正架）整体更敢往里压、后半段抓空当直线反击更果断，但出拳后习惯性低手、贴身易低头猛冲；黑衣长马尾前半段能用前手长刺与侧移在围绳边控距反打，但受压时反复出现大幅度折腰低头（头低过对方腰际）躲拳，且后半段体能明显下滑、双拳垂到胸腹以下，最终在 224s 连续吃进清晰面部重击。",
+  "edge": "白衣红头盔（Boxer A）凭借后半段更主动的推进与 224s 连续清晰命中略占上风；双方均暴露出业余常见通病：出拳不收护颌、受压折腰低头、体能下降后抱架解体。",
+  "round_theme": "业余馆内赛：压迫推进 vs 折腰躲拳与体能掉架",
+  "intro_narration": "这是一场成都馆际业余拳击交流赛的近景实打段落，白衣红头盔对阵黑衣长马尾。咱们先看双方的站架、抱架习惯和节奏变化，重点找业余实战里最常见、也最容易改正的几个技术通病。",
+  "outro_narration": "这段两分多钟的业余交流赛特别有教学价值。两个人拼劲都很足，但有三个业余高频问题几乎反复上演：一是受压时靠大幅折腰低头躲拳，而不是屈膝保持视野；二是打完拳不回防，体能一掉双拳直接垂到胸口以下；三是近身容易一头撞进缠抱，拉开后又急着干抡大拳。平时练实战，先把下巴护住、屈膝不弯腰、打完立刻收手，这三点改过来，水平能直接上一个台阶。",
+  "lessons": [
+    "受压时屈膝微潜不折腰，头不要低过对手腰线，眼睛始终盯对方胸口。",
+    "刺拳控距靠前手快出快收量距，后手直拳控距要等对手冲进射程再蹬转拦截。",
+    "体能下滑更要守住护颌位，绝不能把双拳垂到胸腹以下硬扛直拳。"
+  ],
+  "commentary": [
+    {
+      "start": 95.0,
+      "text": "开局白衣红头盔抱架偏低、重心略沉想往里压，黑衣长马尾抱架更高，先守中圈距离。"
+    },
+    {
+      "start": 113.0,
+      "text": "这一段两人很快撞进近距离连续贴身换拳，节奏拉得太急，动作变形后直接变成近身纠缠，裁判上前分开。"
+    },
+    {
+      "start": 134.0,
+      "text": "注意看中段两人的手位，白衣近身抡完拳双手经常掉到胸口下面，黑衣出拳后仰头也比较明显，防守空当都露出来了。"
+    },
+    {
+      "start": 152.0,
+      "text": "这几秒两人拉开重新调整站位，但很快又陷入近身顶牛，缺乏有效的前手刺拳铺垫。"
+    },
+    {
+      "start": 176.0,
+      "text": "打过一分多钟，双方呼吸节奏明显变重，攻防之间的停顿变长，出拳连贯性开始下降。"
+    },
+    {
+      "start": 196.0,
+      "text": "后半段两人都在围绳附近反复拉锯，但抱架已经明显松垮，谁先稳住前手距离谁就能抢到清晰命中。"
+    },
+    {
+      "start": 213.0,
+      "text": "看 214 秒前后这几秒，典型的业余赛后半段体能掉架：白衣和黑衣双拳全都垂到腰腹位置，下巴完全敞开对峙。"
+    }
+  ],
+  "moments": [
+    {
+      "category": "counter",
+      "title": "围绳换位后，前手刺拳接直拳止损控距",
+      "start": 106.0,
+      "end": 109.8,
+      "key_time": 108.0,
+      "actor": "黑衣长马尾",
+      "techniques": [
+        "侧移换位",
+        "刺拳控距",
+        "直线反击"
+      ],
+      "narration": "白衣先用长后手直拳压向围绳，但随后低头硬钻内围。黑衣反应很聪明，顺势侧移绕到外侧把位置换过来。趁白衣低头还没起身，黑衣先用平直前手刺拳顶住距离，紧接着补直线拳把白衣逼停在安全区外。",
+      "teaching_point": "被逼到绳边先侧移换角，再用前手直刺重新锁距",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 106.4,
+          "end": 107.1,
+          "play_speed": 0.6,
+          "text": "白衣后手直拳压进，紧接着低头往内围钻。",
+          "actor": "白衣红头盔",
+          "hand": "right",
+          "hand_role": "rear",
+          "punch_type": "straight",
+          "lead_subtype": "none",
+          "power_level": "crisp_snap",
+          "hand_verified": true
+        },
+        {
+          "mode": "slow",
+          "start": 107.2,
+          "end": 107.9,
+          "play_speed": 0.6,
+          "text": "黑衣顺势侧移绕到左侧，把背靠围绳的被动位换出来。",
+          "actor": "黑衣长马尾",
+          "hand": "none",
+          "power_level": "defense_move",
+          "hand_verified": true
+        },
+        {
+          "mode": "slow",
+          "start": 107.9,
+          "end": 108.8,
+          "play_speed": 0.6,
+          "text": "换位后立刻伸前手刺拳量距，再接直拳把白衣逼退。",
+          "actor": "黑衣长马尾",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "straight",
+          "lead_subtype": "jab_flick",
+          "power_level": "light_probe",
+          "hand_verified": true
+        }
+      ],
+      "replay_normal_after": true,
+      "setup_cause": "白衣压进后低头失去视野，给了黑衣侧移脱困和直线反控的窗口。",
+      "practical_drill": "贴绳练习先侧滑半步换角，站稳立刻用轻刺接直拳把对手挡在一臂之外。"
+    },
+    {
+      "category": "defense",
+      "title": "业余高频通病：受压大幅折腰低头躲拳",
+      "start": 171.2,
+      "end": 174.6,
+      "key_time": 172.0,
+      "actor": "黑衣长马尾",
+      "techniques": [
+        "折腰低头（反面教材）",
+        "低手冲锋",
+        "侧移脱离"
+      ],
+      "narration": "这段特别适合业余拳友引以为戒。面对白衣压迫，黑衣在 168 秒和 172 秒两次靠大幅度弯腰低头躲避，头甚至低过对手腰线，完全丢失视野，幸好白衣停手没打后脑。起身拉开后黑衣双手放低，173.8 秒突然压低重心打出一记平直长拳，白衣顺势横移避开。",
+      "teaching_point": "躲拳靠屈膝微潜不靠折腰，头不能低过腰线",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 171.5,
+          "end": 172.5,
+          "play_speed": 0.6,
+          "text": "黑衣受压大幅折腰低头，头低过腰线，完全丢掉视野。",
+          "actor": "黑衣长马尾",
+          "hand": "none",
+          "power_level": "defense_move",
+          "hand_verified": true
+        },
+        {
+          "mode": "slow",
+          "start": 173.4,
+          "end": 174.4,
+          "play_speed": 0.6,
+          "text": "拉开后黑衣低手压重心打出一记直线长拳，白衣横移让开。",
+          "actor": "黑衣长马尾",
+          "hand": "unknown",
+          "power_level": "crisp_snap",
+          "hand_verified": false
+        }
+      ],
+      "replay_normal_after": true,
+      "setup_cause": "体能与紧张叠加下，业余拳手本能用大幅弯腰躲拳而非抱架或屈膝摇避。",
+      "practical_drill": "对镜练下潜摇避：屈膝不弯腰，眼睛全程盯住镜中自己胸口高度。"
+    },
+    {
+      "category": "offense",
+      "title": "前手直刺破低架，对手再次折腰避险",
+      "start": 185.6,
+      "end": 188.0,
+      "key_time": 186.0,
+      "actor": "白衣红头盔",
+      "techniques": [
+        "前手重刺（前手直拳）",
+        "折腰躲避"
+      ],
+      "narration": "184 到 185 秒裁判刚好背身遮挡，咱们只看 186 秒清晰画面：白衣趁黑衣手位偏低，果断打出一记平直的前手重刺点向面部，黑衣下意识再次大幅折腰低头躲开，随后两人撞进绳边缠斗。",
+      "teaching_point": "视野被遮挡不乱猜，清晰抓低架空当果断走中路直线",
+      "confidence": "medium",
+      "enabled": true,
+      "zoom": null,
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 185.7,
+          "end": 186.4,
+          "play_speed": 0.6,
+          "text": "白衣打出一记平直前手重刺，黑衣大幅折腰低头躲开。",
+          "actor": "白衣红头盔",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "straight",
+          "lead_subtype": "jab_power",
+          "power_level": "crisp_snap",
+          "hand_verified": true
+        }
+      ],
+      "replay_normal_after": false,
+      "setup_cause": "黑衣在 185.8s 抱架偏低、头部暴露在中路。",
+      "practical_drill": "看到对手手位掉低时，优先用最短路径的前手直线拳走中路。"
+    },
+    {
+      "category": "combination",
+      "title": "后手直拳穿架接前手迎击，连续打仰对手",
+      "start": 223.0,
+      "end": 225.8,
+      "key_time": 224.8,
+      "actor": "白衣红头盔",
+      "techniques": [
+        "后手直拳",
+        "前手迎击",
+        "体能掉架惩罚"
+      ],
+      "narration": "这是整段最清晰的一组有效进攻。白衣把黑衣压到右侧围绳边后，224 秒一记笔直的后手右直拳穿过抱架直接打中面门。黑衣急着低手反扑，224.8 秒又吃进白衣一记干脆的左手迎击，整个头被打得明显后仰，仓促回抡的后手摆拳彻底落空。",
+      "teaching_point": "体能掉架最怕直线穿中路，挨拳后先举架稳重心再反击",
+      "confidence": "high",
+      "enabled": true,
+      "zoom": null,
+      "beats": [
+        {
+          "mode": "slow",
+          "start": 223.6,
+          "end": 224.3,
+          "play_speed": 0.6,
+          "text": "白衣右手后手直拳穿中路命中面门，黑衣长发瞬间向后甩开。",
+          "actor": "白衣红头盔",
+          "hand": "right",
+          "hand_role": "rear",
+          "punch_type": "straight",
+          "lead_subtype": "none",
+          "power_level": "heavy_power",
+          "hand_verified": true
+        },
+        {
+          "mode": "slow",
+          "start": 224.5,
+          "end": 225.3,
+          "play_speed": 0.6,
+          "text": "黑衣低手急于反扑，再吃白衣左手迎击打得仰头，回摆彻底打空。",
+          "actor": "白衣红头盔",
+          "hand": "left",
+          "hand_role": "lead",
+          "punch_type": "hook",
+          "lead_subtype": "none",
+          "power_level": "crisp_snap",
+          "hand_verified": true
+        }
+      ],
+      "replay_normal_after": true,
+      "setup_cause": "214s 后黑衣体能下滑明显、双手掉低且挨拳后急于硬换。",
+      "practical_drill": "挨到重拳后第一反应是收紧高抱架、脚步稳住再出拳，切忌仰头低手瞎抡。"
+    }
+  ]
+}
