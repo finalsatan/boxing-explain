@@ -13,6 +13,7 @@ work/
 # 系统与本地工具临时目录
 .DS_Store
 .playwright-cli/
+.pi/
 .env
 .env.*
 !.env.example
